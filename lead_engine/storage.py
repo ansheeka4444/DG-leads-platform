@@ -506,7 +506,8 @@ def bulk_upsert_leads(leads, batch_size=1000):
         for start in range(0, len(leads), batch_size):
             con.execute("BEGIN IMMEDIATE")
             for lead in leads[start:start + batch_size]:
-                ids.append(_upsert_values(con, lead.to_dict(), None, now))
+                # Optional per-lead social profile URLs (set by the OSM import).
+                ids.append(_upsert_values(con, lead.to_dict(), getattr(lead, "social_links", None), now))
             con.commit()
 
     return ids

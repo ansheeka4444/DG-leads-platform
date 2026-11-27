@@ -110,3 +110,20 @@ def test_india_import_endpoint(setup, monkeypatch):
         assert first.status_code == 202
         # The stubbed job stays PENDING, so a second import is refused.
         assert client.post("/discovery/india-import", json={}).status_code == 409
+
+
+def test_contacts_from_alternative_osm_keys():
+    business = {
+        "osm_id": "node:77", "lat": 25.6, "lon": 85.1,
+        "tags": {
+            "name": "Gupta Sweets", "shop": "confectionery",
+            "contact:mobile": "invalid; +91 98765 43210", "contact:email": "Sales@GuptaSweets.example",
+            "contact:website": "guptasweets.example", "contact:instagram": "@guptasweets",
+            "facebook": "https://www.facebook.com/guptasweets",
+        },
+    }
+    lead = osm_extract.to_lead(business, "Patna", "Bihar")
+    assert lead.phone == "+919876543210"
+    assert lead.email == "sales@guptasweets.example"
+    assert lead.website == "https://guptasweets.example"
+    assert lead.social_links == ["https://www.facebook.com/guptasweets", "https://www.instagram.com/guptasweets"]

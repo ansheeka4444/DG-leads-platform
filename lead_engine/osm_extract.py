@@ -38,7 +38,7 @@ from .discovery_state import create_discovery_job, init_discovery_state, update_
 from .enrichment import EnrichmentService
 from .india_locations import get_states
 from .models import Lead
-from .normalization import normalize_phone, normalize_text, normalize_website
+from .normalization import normalize_email, normalize_phone, normalize_text, normalize_website
 from .pipeline import osm_category
 from .scoring import HOT_THRESHOLD, qualify_buyer, score_lead
 from .storage import bulk_upsert_leads, init_storage, save_contact_evidence, upsert_lead
@@ -87,7 +87,7 @@ LEAD_TAGS = {
 }
 HORECA_TAGS = {
     "amenity": {"restaurant", "cafe", "fast_food", "food_court"},
-    "tourism": {"hotel", "motel", "guest_house"},
+    "tourism": {"hotel", "motel", "guest_house", "resort"},
 }
 
 TOWN_PLACES = {"city", "town"}
@@ -292,6 +292,47 @@ def assign_localities(businesses, places):
     return localities
 
 
+# OSM stores contacts under several keys; values may hold several entries ("a; b").
+PHONE_KEYS = ("phone", "contact:phone", "mobile", "contact:mobile", "phone:mobile", "contact:whatsapp", "whatsapp")
+EMAIL_KEYS = ("email", "contact:email")
+WEBSITE_KEYS = ("website", "contact:website", "url", "contact:url", "brand:website")
+SOCIAL_KEYS = {
+    "facebook": "https://www.facebook.com/", "contact:facebook": "https://www.facebook.com/",
+    "instagram": "https://www.instagram.com/", "contact:instagram": "https://www.instagram.com/",
+    "contact:twitter": "https://x.com/", "twitter": "https://x.com/",
+    "contact:linkedin": "https://www.linkedin.com/company/", "contact:youtube": "https://www.youtube.com/",
+}
+
+
+def _first_tag(tags, keys):
+    for key in keys:
+        for value in str(tags.get(key) or "").replace(",", ";").split(";"):
+            if value.strip():
+                return value.strip()
+    return ""
+
+
+def _first_phone(tags):
+    for key in PHONE_KEYS:
+        for value in str(tags.get(key) or "").replace(",", ";").replace("/", ";").split(";"):
+            phone = normalize_phone(value.strip())
+            if phone:
+                return phone
+    return ""
+
+
+def _social_links(tags):
+    links = []
+    for key, base in SOCIAL_KEYS.items():
+        value = str(tags.get(key) or "").strip()
+        if not value:
+            continue
+        url = value if value.startswith(("http://", "https://")) else base + value.lstrip("@/")
+        if url not in links:
+            links.append(url)
+    return links
+
+
 def to_lead(business, locality, state):
     tags = business["tags"]
     address = ", ".join(
@@ -306,15 +347,16 @@ def to_lead(business, locality, state):
         city=f"{locality}, {state}, India",
         category=osm_category(tags),
         address=address,
-        phone=normalize_phone(tags.get("phone") or tags.get("contact:phone") or tags.get("mobile") or ""),
-        email=(tags.get("email") or tags.get("contact:email") or "").strip().lower(),
-        website=normalize_website(tags.get("website") or tags.get("contact:website") or tags.get("url") or ""),
+        phone=_first_phone(tags),
+        email=normalize_email(_first_tag(tags, EMAIL_KEYS)),
+        website=normalize_website(_first_tag(tags, WEBSITE_KEYS)),
         source_name="OpenStreetMap",
         source_url=f"https://www.openstreetmap.org/{kind}/{number}",
         osm_id=business["osm_id"],
         latitude=business["lat"],
         longitude=business["lon"],
     )
+    lead.social_links = _social_links(tags)
     lead.score, lead.confidence = score_lead(lead, None)
     fit = qualify_buyer(lead)
     lead.buyer_fit_score = fit["buyer_fit_score"]
