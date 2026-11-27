@@ -1,0 +1,12 @@
+﻿fastapi==0.165.0
+uvicorn==0.54.0
+requests==2.34.2
+beautifulsoup4==4.15.0
+phonenumbers==9.0.43
+openpyxl==3.1.5
+pytest==9.2.0
+python-multipart==0.0.34
+python-dotenv==1.2.4
+osmium==4.3.2
+shapely==2.2.0
+pillow==13.0.0

@@ -1,0 +1,217 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dhampur Green | Lead Intelligence</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">DG</div>
+      <div><strong>Dhampur Green</strong><small>LEAD INTELLIGENCE</small></div>
+    </div>
+
+    <div class="nav-label">WORKSPACE</div>
+    <button class="nav-link active" data-page="dashboard"><span class="nav-icon icon-overview" aria-hidden="true"></span> Overview</button>
+    <button class="nav-link" data-page="leads"><span class="nav-icon icon-leads" aria-hidden="true"></span> All Leads</button>
+    <button class="nav-link" data-page="discovery"><span class="nav-icon icon-discovery" aria-hidden="true"></span> Lead Discovery</button>
+    <button class="nav-link" data-page="whatsapp"><span class="nav-icon icon-whatsapp" aria-hidden="true"></span> WhatsApp Campaigns</button>
+
+    <div class="nav-label nav-spaced">DATA MANAGEMENT</div>
+    <button class="nav-link" id="exportCsv"><span class="nav-icon icon-csv" aria-hidden="true"></span> Export CSV</button>
+    <button class="nav-link" id="exportExcel"><span class="nav-icon icon-excel" aria-hidden="true"></span> Export Excel</button>
+
+    <div class="sidebar-bottom">
+      <div class="connection"><span class="status-dot" id="connectionDot"></span><span id="connectionText">Connecting to API...</span></div>
+      <small>Dhampur Green Lead Engine</small>
+      <small>Version 1.0</small>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">B2B SALES INTELLIGENCE</div>
+        <h1 id="pageTitle">Overview</h1>
+      </div>
+      <div class="top-actions">
+        <span class="live-label"><span class="status-dot"></span> LIVE DATABASE</span>
+        <button class="icon-button" id="refreshButton" title="Refresh data">?</button>
+      </div>
+    </header>
+
+    <section class="page active" id="dashboardPage">
+      <div class="welcome-row">
+        <div><h2>Your business leads, in one place.</h2><p>Discover, qualify and manage potential Dhampur Green buyers across India.</p></div>
+        <button class="primary-button" data-goto="discovery">ï¼‹ Start Discovery</button>
+      </div>
+
+      <div class="stat-grid">
+        <article class="stat-card"><div class="stat-top"><span>Total Leads</span><span class="stat-icon green">?</span></div><strong id="totalLeads">?</strong><small>Records in database</small></article>
+        <article class="stat-card"><div class="stat-top"><span>High-Fit Buyers</span><span class="stat-icon gold">?</span></div><strong id="highFit">?</strong><small>Buyer-fit score 70+</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Medium-Fit Buyers</span><span class="stat-icon blue">?</span></div><strong id="mediumFit">?</strong><small>Buyer-fit score 35?69</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Contact Details</span><span class="stat-icon purple">?</span></div><strong id="contactCount">?</strong><small>Leads with phone or email</small></article>
+      </div>
+
+      <div class="content-grid">
+        <article class="panel">
+          <div class="panel-heading"><div><h3>Buyer Fit Distribution</h3><p>Based on currently loaded lead records</p></div></div>
+          <div class="fit-bars">
+            <div class="fit-row"><span>High</span><div class="bar-track"><div class="bar high" id="highBar"></div></div><strong id="highPercent">0%</strong></div>
+            <div class="fit-row"><span>Medium</span><div class="bar-track"><div class="bar medium" id="mediumBar"></div></div><strong id="mediumPercent">0%</strong></div>
+            <div class="fit-row"><span>Low</span><div class="bar-track"><div class="bar low" id="lowBar"></div></div><strong id="lowPercent">0%</strong></div>
+          </div>
+          <p class="footnote" id="distributionNote">Loading database statistics...</p>
+        </article>
+
+        <article class="panel">
+          <div class="panel-heading"><div><h3>Discovery Planner</h3><p>India-wide location coverage</p></div><span class="mini-tag">OSM SOURCE</span></div>
+          <div class="planner-highlight"><strong>227</strong><span>Configured locations</span></div>
+          <p class="muted">Explore state-wise batches and run business discovery through the existing backend.</p>
+          <button class="secondary-button full-button" data-goto="discovery">Open Discovery Planner ?</button>
+        </article>
+      </div>
+
+      <article class="panel table-panel">
+        <div class="panel-heading"><div><h3>Recently Updated Leads</h3><p>Latest records returned by the database</p></div><button class="text-button" data-goto="leads">View all leads ?</button></div>
+        <div class="table-wrap"><table><thead><tr><th>BUSINESS</th><th>CATEGORY</th><th>LOCATION</th><th>BUYER FIT</th><th>CONTACT</th></tr></thead><tbody id="recentLeads"><tr><td colspan="5" class="empty">Loading leads...</td></tr></tbody></table></div>
+      </article>
+    </section>
+
+    <section class="page" id="leadsPage">
+      <div class="section-intro"><div><h2>All Business Leads</h2><p>Search, filter and inspect your discovered businesses.</p></div><button class="secondary-button" id="leadsRefresh">? Refresh</button></div>
+      <article class="panel">
+        <div class="filter-row">
+          <input id="searchCity" placeholder="Filter by city...">
+          <input id="searchCategory" placeholder="Filter by category...">
+          <select id="minScore"><option value="">All scores</option><option value="35">Score 35+</option><option value="70">Score 70+</option></select>
+          <button class="primary-button" id="applyFilters">Apply Filters</button>
+          <button class="secondary-button" id="clearFilters">Clear</button>
+        </div>
+        <div class="results-line"><span id="leadResults">Loading...</span><span id="pageInfo"></span></div>
+        <div class="table-wrap"><table><thead><tr><th>BUSINESS</th><th>CATEGORY</th><th>CITY</th><th>BUYER SCORE</th><th>PHONE / EMAIL</th><th>SOURCE</th><th>WHATSAPP</th><th>EMAIL</th></tr></thead><tbody id="leadsTable"><tr><td colspan="8" class="empty">Loading leads...</td></tr></tbody></table></div>
+        <div class="pagination"><button class="secondary-button" id="prevPage">? Previous</button><button class="secondary-button" id="nextPage">Next ?</button></div>
+      </article>
+    </section>
+
+    <section class="page" id="discoveryPage">
+      <div class="section-intro"><div><h2>India Lead Discovery</h2><p>Plan and start business discovery using configured locations.</p></div><span class="mini-tag">LIVE BACKEND</span></div>
+      <div class="content-grid discovery-grid">
+        <article class="panel">
+          <div class="panel-heading"><div><h3>Discovery Configuration</h3><p>Select your target geography and batch.</p></div></div>
+          <form id="discoveryForm">
+            <label>State / Union Territory</label>
+            <select id="stateSelect"><option value="">All India</option></select>
+            <label for="customLocation">Or enter any city, district or locality in India</label>
+            <input type="text" id="customLocation" maxlength="200" placeholder="e.g. Dhampur, Bijnor, Uttar Pradesh">
+            <small class="muted">Enter a custom location instead of selecting a state. Include the district or state where useful.</small>
+            <label>Batch Size</label>
+            <select id="batchSize"><option value="5">5 locations</option><option value="10" selected>10 locations</option><option value="20">20 locations</option><option value="30">30 locations</option><option value="50">50 locations</option></select>
+            <label>Batch Number</label>
+            <input type="number" id="batchIndex" min="1" value="1">
+            <label>Delay between locations (seconds)</label>
+            <input type="number" id="delay" min="0" max="30" step="0.5" value="3">
+            <label class="checkbox-label"><input type="checkbox" id="forceRun"> Force re-process existing locations</label>
+            <div class="button-row"><button type="button" class="secondary-button" id="planButton">Preview Plan</button><button type="submit" class="primary-button">? Start Discovery</button></div>
+          </form>
+          <div id="planResult" class="plan-result hidden"></div>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><h3>Discovery Job</h3><p>Track the latest job submitted from this dashboard.</p></div></div>
+          <div id="jobPlaceholder" class="job-placeholder"><div class="job-symbol">?</div><strong>No job selected</strong><p>Start a discovery run to see its progress here.</p></div>
+          <div id="jobDetails" class="hidden">
+            <div class="job-status-row"><span>Job ID</span><strong id="jobId">?</strong></div>
+            <div class="job-status-row"><span>Status</span><strong id="jobStatus">?</strong></div>
+            <div class="job-status-row"><span>State</span><strong id="jobState">?</strong></div>
+            <div class="job-status-row"><span>Progress</span><strong id="jobProgress">?</strong></div>
+            <div class="job-status-row"><span>Error</span><strong id="jobError">None</strong></div>
+            <button class="secondary-button full-button" id="checkJob">? Check Job Status</button>
+          </div>
+          <p class="footnote">Jobs currently use FastAPI background tasks. Keep the backend running while discovery executes.</p>
+        </article>
+      </div>
+      <article class="panel">
+        <div class="panel-heading"><div><h3>How discovery works</h3><p>Current enabled discovery flow</p></div></div>
+        <div class="process-steps"><div><b>01</b><strong>Locations</strong><small>Configured Indian cities</small></div><div><b>02</b><strong>OSM Search</strong><small>Overpass business data</small></div><div><b>03</b><strong>Enrichment</strong><small>Website and contact recovery</small></div><div><b>04</b><strong>Database</strong><small>Save leads and evidence</small></div></div>
+      </article>
+    </section>
+    <section class="page" id="whatsappPage">
+      <div class="welcome-row"><div><div class="eyebrow">CUSTOMER COMMUNICATION</div><h2>WhatsApp Campaigns</h2><p>Create image campaigns for contacts with documented WhatsApp marketing consent.</p></div><button class="secondary-button" id="refreshWhatsApp">? Refresh</button></div>
+      <div class="stats-grid">
+        <article class="stat-card"><span>Eligible contacts</span><strong id="waEligibleCount">0</strong><small>Verified opt-in with phone</small></article>
+        <article class="stat-card"><span>Campaigns</span><strong id="waCampaignCount">0</strong><small>Total campaign records</small></article>
+        <article class="stat-card"><span>WhatsApp mode</span><strong id="waMode">?</strong><small id="waProviderStatus">Checking configuration</small></article>
+      </div>
+      <article class="panel">
+        <div class="panel-heading"><div><h3>1. Create image campaign</h3><p>Upload one promotional image (JPEG, PNG or WEBP; max 5 MB).</p></div></div>
+        <form id="waCampaignForm">
+          <label for="waCampaignName">Campaign name</label><input id="waCampaignName" name="campaign_name" type="text" minlength="2" maxlength="120" placeholder="e.g. Diwali Product Promotion" required>
+          <label for="waCampaignImage">Promotional image</label><input id="waCampaignImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+          <div id="waImagePreview" class="wa-image-preview hidden"><img id="waPreviewImg" alt="Selected campaign image preview"><span id="waPreviewName"></span></div>
+          <div class="button-row"><button class="primary-button" type="submit" id="waCreateButton">Create campaign draft</button></div>
+        </form>
+        <p class="footnote">Real delivery requires Meta WhatsApp Business Cloud API credentials and an approved image-header marketing template.</p>
+        <div id="waCreateResult" class="plan-result hidden"></div>
+      </article>
+      <div class="two-column">
+        <article class="panel">
+          <div class="panel-heading"><div><h3>2. Eligible recipients</h3><p>Only contacts with recorded OPTED_IN consent appear here.</p></div><strong id="waSelectedCount">0 selected</strong></div>
+          <div id="waContactsList" class="wa-contact-list"><p class="empty-state">Loading eligible contacts...</p></div>
+          <div class="button-row"><button class="secondary-button" id="waSelectAll" type="button">Select all</button><button class="primary-button" id="waQueueButton" type="button" disabled>Queue selected</button></div>
+          <p class="footnote">A stored phone number alone is not consent. Do not add contacts without explicit, documented marketing opt-in.</p>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><h3>3. Campaign send</h3><p>Review the draft and queued recipients before sending.</p></div></div>
+          <div id="waActiveCampaign" class="wa-active-campaign"><p class="empty-state">Create or select a campaign to continue.</p></div>
+          <button class="primary-button full-button" id="waSendButton" type="button" disabled>Send campaign</button>
+          <p class="footnote">Mock mode does not send real WhatsApp messages. Sending is restricted to currently opted-in recipients.</p>
+          <div id="waSendResult" class="plan-result hidden"></div>
+        </article>
+      </div>
+      <article class="panel" id="waConsentPanel">
+        <div class="panel-heading">
+          <div>
+            <h3>4. Manage WhatsApp Consent</h3>
+            <p>Review phone contacts and record documented marketing consent before adding recipients to campaigns.</p>
+          </div>
+          <strong id="waConsentTotal">0 contacts</strong>
+        </div>
+        <div class="wa-consent-toolbar">
+          <input id="waConsentSearch" type="search" placeholder="Search business, city or phone">
+          <select id="waConsentFilter">
+            <option value="ALL">All consent statuses</option>
+            <option value="NOT_RECORDED">Not recorded</option>
+            <option value="OPTED_IN">Opted in</option>
+            <option value="OPTED_OUT">Opted out</option>
+          </select>
+        </div>
+        <div id="waConsentList" class="wa-consent-list">
+          <p class="empty-state">Loading consent records...</p>
+        </div>
+        <p class="footnote">Only record OPTED_IN when the business has explicitly agreed to receive WhatsApp marketing messages. Keep the source and evidence/reference of that consent.</p>
+      </article>
+      <article class="panel">
+        <div class="panel-heading"><div><h3>Campaign history</h3><p>Review campaign progress and recipient delivery statuses.</p></div></div>
+        <div id="waCampaignHistory"><p class="empty-state">No campaigns loaded.</p></div>
+      </article>
+    </section>
+  </main>
+</div>
+
+<div class="modal hidden" id="leadModal">
+  <div class="modal-card">
+    <div class="modal-header"><div><span class="eyebrow">BUSINESS PROFILE</span><h2 id="modalBusiness">Lead Details</h2></div><button class="icon-button" id="closeModal">?</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
+
+

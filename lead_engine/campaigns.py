@@ -1,0 +1,502 @@
+"""
+Bulk outreach campaigns ("Email all" / "WhatsApp all").
+
+One click messages every lead that matches the dashboard filters. Each lead
+gets the content of its own business type with the banner:
+
+- email:    the business-type email template, banner embedded inline, sent
+            through the connected Gmail account (EMAIL_MODE=smtp).
+- whatsapp: the Meta-approved image template sent through the WhatsApp
+            Business Cloud API (WHATSAPP_MODE=real) with the business-type
+            banner as its header - only to leads with recorded opt-in, as
+            WhatsApp's Business Messaging Policy requires.
+
+Delivered messages move the lead to Approached; test modes deliver nothing.
+
+Safety: a pause between messages, a rolling 24-hour limit per channel
+(EMAIL_DAILY_LIMIT / WHATSAPP_DAILY_LIMIT), one campaign at a time, one
+message per address, never to leads marked Not interested / Order placed,
+optional skip of leads already contacted on the channel, and a stop after 5
+failures in a row.
+"""
+
+import json
+import math
+import os
+import threading
+import time
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+
+from . import emailer, whatsapp
+from .audiences import audience_label
+from .message_templates import get_template, resolve_banner
+from .messaging import build_lead_email, draft_for_lead, log_message, record_email_outcome
+from .outreach import record_activity
+from .storage import get_connection, get_lead_by_id, get_leads, init_storage
+
+
+CHANNELS = ("email", "whatsapp")
+CLOSED_OUTCOMES = {"NOT_INTERESTED", "CONVERTED"}
+ACTIVE = ("QUEUED", "RUNNING", "CANCELLING")
+MAX_CONSECUTIVE_FAILURES = 5
+FILTER_KEYS = {
+    "segment", "state", "city_name", "category", "search", "min_buyer_fit", "tier",
+    "has_contact", "stage", "outcome", "reachable", "audience", "origin",
+}
+BOOL_KEYS = {"reachable", "has_contact"}
+INT_KEYS = {"min_buyer_fit"}
+
+# Skip reasons per channel, in display order.
+SKIP_KEYS = {
+    "email": ("no_email", "closed", "already_emailed", "duplicate_email", "over_daily_limit"),
+    "whatsapp": ("no_whatsapp", "no_consent", "closed", "already_messaged", "duplicate_number", "over_daily_limit"),
+}
+
+
+def _env_number(name, default, cast=float, minimum=0):
+    try:
+        return max(minimum, cast(os.getenv(name, str(default))))
+    except ValueError:
+        return default
+
+
+def send_interval(channel="email"):
+    if channel == "whatsapp":
+        return _env_number("WHATSAPP_SEND_INTERVAL_SECONDS", 1.0)
+    return _env_number("EMAIL_SEND_INTERVAL_SECONDS", 3.0)
+
+
+def daily_limit(channel="email"):
+    if channel == "whatsapp":
+        return _env_number("WHATSAPP_DAILY_LIMIT", 250, int, 1)
+    return _env_number("EMAIL_DAILY_LIMIT", 450, int, 1)
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _sleep(seconds):
+    time.sleep(seconds)
+
+
+def _launch(target):
+    threading.Thread(target=target, name="outreach-campaign", daemon=True).start()
+
+
+def _channel(value):
+    channel = str(value or "email").lower()
+    if channel not in CHANNELS:
+        raise ValueError(f"Unknown channel: {value}")
+    return channel
+
+
+# ----------------------------------------------------------- recipients
+
+def normalize_filters(raw):
+    """Dashboard filter values (strings) -> get_leads keyword arguments."""
+    filters = {}
+    for key, value in (raw or {}).items():
+        if key not in FILTER_KEYS or value in (None, ""):
+            continue
+        if key in BOOL_KEYS:
+            filters[key] = value is True or str(value).lower() == "true"
+        elif key in INT_KEYS:
+            filters[key] = int(value)
+        else:
+            filters[key] = str(value).strip()
+    return filters
+
+
+def _matching_leads(filters):
+    leads, offset = [], 0
+    while True:
+        page = get_leads(limit=500, offset=offset, sort="fit", **filters)
+        leads.extend(page)
+        if len(page) < 500:
+            return leads
+        offset += 500
+
+
+def _already_contacted(channel):
+    """Lead ids and addresses that already received a delivered message on this channel."""
+    with get_connection() as con:
+        rows = con.execute(
+            "SELECT DISTINCT lead_id, LOWER(recipient) AS recipient FROM outreach_messages "
+            "WHERE channel = ? AND status = 'SENT'",
+            (channel.upper(),),
+        ).fetchall()
+    return {row["lead_id"] for row in rows}, {row["recipient"] for row in rows if row["recipient"]}
+
+
+def sent_last_24h(channel="email"):
+    since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    init_storage()
+    with get_connection() as con:
+        return con.execute(
+            "SELECT COUNT(*) FROM outreach_messages WHERE channel = ? AND status = 'SENT' AND created_at >= ?",
+            (channel.upper(), since),
+        ).fetchone()[0]
+
+
+def recipient_email(lead):
+    """Decision maker's email first, then the business email."""
+    for value in (lead.get("contact_email"), lead.get("email")):
+        if emailer.is_valid_email(value):
+            return value.strip()
+    return ""
+
+
+def _provider_status(channel):
+    if channel == "whatsapp":
+        status = whatsapp.get_provider_status()
+        return {"mode": status["mode"], "ready": status["ready"], "message": status["message"], "from": "WhatsApp Business"}
+    return emailer.email_status()
+
+
+def _is_live(mode):
+    return mode in ("smtp", "real")
+
+
+def plan(raw_filters, skip_already_sent=True, channel="email"):
+    """Who would receive the campaign, who is skipped and why."""
+    channel = _channel(channel)
+    init_storage()
+    leads = _matching_leads(normalize_filters(raw_filters))
+    sent_ids, sent_addresses = _already_contacted(channel) if skip_already_sent else (set(), set())
+    keys = SKIP_KEYS[channel]
+    no_address, already, duplicate = keys[0], keys[-3], keys[-2]
+
+    skipped = Counter()
+    eligible, seen = [], set()
+    for lead in leads:
+        address = recipient_email(lead) if channel == "email" else (lead.get("whatsapp_number") or "")
+        if not address:
+            skipped[no_address] += 1
+        elif channel == "whatsapp" and lead.get("consent_status") != "OPTED_IN":
+            skipped["no_consent"] += 1
+        elif lead.get("outreach_outcome") in CLOSED_OUTCOMES:
+            skipped["closed"] += 1
+        elif lead["id"] in sent_ids or address.lower() in sent_addresses:
+            skipped[already] += 1
+        elif address.lower() in seen:
+            skipped[duplicate] += 1
+        else:
+            seen.add(address.lower())
+            eligible.append({
+                "lead_id": lead["id"],
+                "address": address,
+                "email": address if channel == "email" else "",
+                "audience": lead["audience"],
+                "business_name": lead.get("business_name") or "",
+                "city": lead.get("city_name") or "",
+            })
+
+    status = _provider_status(channel)
+    live = _is_live(status["mode"])
+    limit, sent_today = daily_limit(channel), sent_last_24h(channel)
+    remaining = max(0, limit - sent_today) if live else len(eligible)
+    recipients = eligible[:remaining]
+    skipped["over_daily_limit"] = len(eligible) - len(recipients)
+
+    counts = Counter(r["audience"] for r in recipients)
+    by_audience = [
+        {
+            "audience": key,
+            "label": audience_label(key),
+            "count": count,
+            "subject": get_template(key)["email_subject"] if channel == "email" else "Approved WhatsApp template + this type's banner",
+        }
+        for key, count in counts.most_common()
+    ]
+    interval = send_interval(channel) if live else 0
+    return {
+        "channel": channel,
+        "mode": status["mode"],
+        "live": live,
+        "ready": status["ready"],
+        "status_message": status["message"],
+        "from": status["from"],
+        "matching": len(leads),
+        "recipients": recipients,
+        "will_send": len(recipients),
+        "skipped": {key: skipped.get(key, 0) for key in keys},
+        "daily": {"limit": limit, "sent_last_24h": sent_today, "remaining": max(0, limit - sent_today)},
+        "interval_seconds": interval,
+        "estimated_minutes": math.ceil(len(recipients) * interval / 60) if interval else 0,
+        "by_audience": by_audience,
+    }
+
+
+def preview(raw_filters, skip_already_sent=True, channel="email"):
+    result = plan(raw_filters, skip_already_sent, channel)
+    result["sample"] = result.pop("recipients")[:8]
+    return result
+
+
+# ------------------------------------------------------------ campaigns
+
+def _row(row):
+    item = dict(row)
+    item.pop("recipients", None)
+    item["filters"] = json.loads(item.get("filters") or "{}")
+    item["skip_already_emailed"] = bool(item.get("skip_already_emailed"))
+    item["channel"] = (item.get("channel") or "EMAIL").lower()
+    item["live"] = _is_live(item.get("mode"))
+    return item
+
+
+def get_campaign(campaign_id):
+    init_storage()
+    with get_connection() as con:
+        row = con.execute("SELECT * FROM email_campaigns WHERE id = ?", (int(campaign_id),)).fetchone()
+    return _row(row) if row else None
+
+
+def list_campaigns(limit=10):
+    init_storage()
+    with get_connection() as con:
+        rows = con.execute("SELECT * FROM email_campaigns ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+    return [_row(r) for r in rows]
+
+
+def _update(campaign_id, **fields):
+    fields["updated_at"] = _now()
+    assignments = ", ".join(f"{key} = ?" for key in fields)
+    with get_connection() as con:
+        con.execute(f"UPDATE email_campaigns SET {assignments} WHERE id = ?", (*fields.values(), campaign_id))
+        con.commit()
+
+
+def _status(campaign_id):
+    with get_connection() as con:
+        row = con.execute("SELECT status FROM email_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+    return row["status"] if row else None
+
+
+def active_campaign():
+    init_storage()
+    with get_connection() as con:
+        row = con.execute(
+            f"SELECT * FROM email_campaigns WHERE status IN ({', '.join('?' for _ in ACTIVE)}) ORDER BY id DESC LIMIT 1",
+            ACTIVE,
+        ).fetchone()
+    return _row(row) if row else None
+
+
+class CampaignError(Exception):
+    def __init__(self, message, status_code=400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=None, channel="email"):
+    channel = _channel(channel)
+    if active_campaign():
+        raise CampaignError("Another campaign is still running", 409)
+    planned = plan(raw_filters, skip_already_sent, channel)
+    if not planned["ready"]:
+        raise CampaignError(planned["status_message"], 503)
+    if not planned["recipients"]:
+        if planned["skipped"]["over_daily_limit"]:
+            reason = "the daily sending limit is used up"
+        elif channel == "whatsapp":
+            reason = "no matching lead has a WhatsApp number with recorded opt-in"
+        else:
+            reason = "no matching lead has a usable email"
+        raise CampaignError(f"Nothing to send: {reason}", 422)
+
+    noun = "emails" if channel == "email" else "WhatsApp messages"
+    labels = ", ".join(a["label"] for a in planned["by_audience"][:3])
+    now = _now()
+    with get_connection() as con:
+        cursor = con.execute(
+            "INSERT INTO email_campaigns (name, filters, recipients, skip_already_emailed, mode, channel, status, total, "
+            "created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?)",
+            (
+                (name or "").strip() or f"{planned['will_send']} {noun} · {labels}",
+                json.dumps(normalize_filters(raw_filters)),
+                json.dumps(planned["recipients"]),
+                int(bool(skip_already_sent)),
+                planned["mode"],
+                channel.upper(),
+                planned["will_send"],
+                (created_by or "").strip() or None,
+                now,
+                now,
+            ),
+        )
+        con.commit()
+        campaign_id = cursor.lastrowid
+
+    _launch(lambda: run_campaign(campaign_id))
+    return get_campaign(campaign_id)
+
+
+def cancel_campaign(campaign_id):
+    campaign = get_campaign(campaign_id)
+    if campaign and campaign["status"] in ("QUEUED", "RUNNING"):
+        _update(campaign_id, status="CANCELLING")
+    return get_campaign(campaign_id)
+
+
+# --------------------------------------------------------------- senders
+
+class _EmailSender:
+    channel = "email"
+
+    def __init__(self, created_by):
+        self.created_by = created_by
+        self._mailer = emailer.Mailer()
+        self.live = self._mailer.mode == "smtp"
+
+    def __enter__(self):
+        self._mailer.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._mailer.__exit__(*exc)
+
+    def send(self, lead, address, campaign_id):
+        draft = draft_for_lead(lead, sender_name=self.created_by)
+        subject, body, audience = draft["email_subject"], draft["email_body"], draft["audience"]
+        try:
+            result = self._mailer.send(build_lead_email(address, subject, body, audience), lead_id=lead["id"])
+        except Exception as exc:
+            log_message(lead["id"], "EMAIL", audience, address, subject, body, "FAILED",
+                        error=str(exc)[:500], created_by=self.created_by, campaign_id=campaign_id)
+            raise
+        log_message(lead["id"], "EMAIL", audience, address, subject, body, result["status"],
+                    provider_id=result.get("provider_id"), created_by=self.created_by, campaign_id=campaign_id)
+        if result["status"] == "SENT":
+            record_email_outcome(lead["id"], address, subject, audience, "SENT",
+                                 created_by=self.created_by, campaign_id=campaign_id)
+        return result["status"]
+
+
+class _WhatsAppSender:
+    channel = "whatsapp"
+
+    def __init__(self, created_by):
+        self.created_by = created_by
+        status = whatsapp.get_provider_status()
+        self.live = status["mode"] == "real"
+        self._ready, self._message = status["ready"], status["message"]
+        self._media = {}  # audience -> uploaded banner media id
+
+    def __enter__(self):
+        if not self._ready:
+            raise RuntimeError(self._message)
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def send(self, lead, address, campaign_id):
+        audience = lead["audience"]
+        label = f"WhatsApp image template ({audience_label(audience, short=True)} banner)"
+        try:
+            if audience not in self._media:
+                self._media[audience] = whatsapp.upload_media(resolve_banner(audience))["media_id"]
+            result = whatsapp.send_image_template(address, self._media[audience])
+        except Exception as exc:
+            log_message(lead["id"], "WHATSAPP", audience, address, label, None, "FAILED",
+                        error=str(exc)[:500], created_by=self.created_by, campaign_id=campaign_id)
+            raise
+        status = "SENT" if result["status"] == "SENT" else "MOCK"
+        log_message(lead["id"], "WHATSAPP", audience, address, label, None, status,
+                    provider_id=result.get("provider_message_id"), created_by=self.created_by, campaign_id=campaign_id)
+        if status == "SENT":
+            record_activity(
+                lead["id"], "APPROACH", channel="WHATSAPP",
+                notes=f"WhatsApp sent to +{address} (campaign #{campaign_id}, {audience_label(audience, short=True)} banner)",
+                created_by=self.created_by,
+            )
+        return status
+
+
+def run_campaign(campaign_id):
+    """Send the campaign (runs in a background thread)."""
+    with get_connection() as con:
+        row = con.execute("SELECT * FROM email_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+    if row is None:
+        return
+    channel = (row["channel"] or "EMAIL").lower()
+    recipients = json.loads(row["recipients"] or "[]")
+    skip_already = bool(row["skip_already_emailed"])
+    created_by = row["created_by"]
+    _update(campaign_id, status="RUNNING", started_at=_now())
+
+    sent = failed = skipped = consecutive = 0
+    stop_reason = None
+    sender = (_EmailSender if channel == "email" else _WhatsAppSender)(created_by)
+    try:
+        with sender:
+            sent_ids, sent_addresses = _already_contacted(channel) if skip_already else (set(), set())
+            for index, recipient in enumerate(recipients):
+                if _status(campaign_id) == "CANCELLING":
+                    stop_reason = "cancelled"
+                    break
+                if sender.live and sent_last_24h(channel) >= daily_limit(channel):
+                    stop_reason = "limit"
+                    break
+
+                address = recipient.get("address") or recipient.get("email")
+                lead = get_lead_by_id(recipient["lead_id"])
+                if (
+                    lead is None
+                    or lead.get("outreach_outcome") in CLOSED_OUTCOMES
+                    or (skip_already and (recipient["lead_id"] in sent_ids or address.lower() in sent_addresses))
+                ):
+                    skipped += 1
+                    _update(campaign_id, skipped=skipped)
+                    continue
+
+                try:
+                    sender.send(lead, address, campaign_id)
+                except Exception as exc:
+                    failed += 1
+                    consecutive += 1
+                    if consecutive >= MAX_CONSECUTIVE_FAILURES:
+                        stop_reason = f"stopped after {consecutive} failures in a row: {exc}"
+                        _update(campaign_id, failed=failed)
+                        break
+                else:
+                    consecutive = 0
+                    sent += 1
+                _update(campaign_id, sent=sent, failed=failed)
+
+                if sender.live and index < len(recipients) - 1:
+                    _sleep(send_interval(channel))
+    except Exception as exc:  # could not connect / not configured
+        _update(campaign_id, status="FAILED", failed=failed, sent=sent, skipped=skipped,
+                message=f"{type(exc).__name__}: {exc}"[:500], completed_at=_now())
+        return
+
+    remaining = len(recipients) - sent - failed - skipped
+    noun = "delivered" if sender.live else "test messages (not delivered)"
+    summary = f"{sent} {noun}, {failed} failed, {skipped} skipped"
+    if stop_reason == "cancelled":
+        status, summary = "CANCELLED", f"Cancelled · {summary}, {remaining} not sent"
+    elif stop_reason == "limit":
+        status, summary = "COMPLETED", f"Daily limit reached · {summary}, {remaining} left for tomorrow"
+    elif stop_reason:
+        status, summary = "FAILED", f"{summary} · {stop_reason}"
+    else:
+        status = "COMPLETED"
+    _update(campaign_id, status=status, sent=sent, failed=failed, skipped=skipped,
+            message=summary[:500], completed_at=_now())
+
+
+def mark_interrupted():
+    """Campaigns cut short by a restart are closed so a new one can start."""
+    init_storage()
+    with get_connection() as con:
+        con.execute(
+            f"UPDATE email_campaigns SET status = 'INTERRUPTED', completed_at = ?, "
+            f"message = 'Stopped because the dashboard restarted. Run again with \"skip already contacted\" to continue.' "
+            f"WHERE status IN ({', '.join('?' for _ in ACTIVE)})",
+            (_now(), *ACTIVE),
+        )
+        con.commit()

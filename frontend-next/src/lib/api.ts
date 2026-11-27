@@ -1,0 +1,458 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  Activity,
+  ActivityType,
+  Channel,
+  ContactEvidence,
+  OutreachState,
+  Outcome,
+  PortfolioSummary,
+  Stage,
+  DiscoveryJob,
+  DiscoveryPlan,
+  Lead,
+  LeadFacets,
+  CampaignChannel,
+  CampaignPreview,
+  EmailCampaign,
+  LeadFilters,
+  ManualLeadInput,
+  MessageDraft,
+  MessageTemplate,
+  OutreachStatus,
+  SentMessage,
+  Paginated,
+  SortOrder,
+} from "./types";
+
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+type Params = Record<string, string | number | boolean | null | undefined>;
+
+export function toQuery(params: Params): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === null || value === undefined || value === "") continue;
+    search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export async function patchJSON<T>(path: string, body: unknown): Promise<T> {
+  return (await request(path, { method: "PATCH", body: JSON.stringify(body) })).json() as Promise<T>;
+}
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const data = (await response.json()) as { detail?: unknown };
+      if (typeof data.detail === "string") message = data.detail;
+    } catch {
+      /* non-JSON body */
+    }
+    throw new ApiError(message, response.status);
+  }
+  return response;
+}
+
+export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return (await request(path, signal ? { signal } : {})).json() as Promise<T>;
+}
+
+export async function postJSON<T>(path: string, body: unknown): Promise<T> {
+  return (await request(path, { method: "POST", body: JSON.stringify(body) })).json() as Promise<T>;
+}
+
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const blob = await (await request(path)).blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = Object.assign(document.createElement("a"), { href: url, download: filename });
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+/* ---------------- query hooks ---------------- */
+
+export function useLeads(filters: LeadFilters, page: number, pageSize: number, sort: SortOrder) {
+  const query = toQuery({ ...filters, sort, limit: pageSize, offset: (page - 1) * pageSize });
+  return useQuery({
+    queryKey: ["leads", query],
+    queryFn: ({ signal }) => getJSON<Paginated<Lead>>(`/leads${query}`, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useFacets(filters: LeadFilters = {}) {
+  const query = toQuery({ ...filters });
+  return useQuery({
+    queryKey: ["facets", query],
+    queryFn: ({ signal }) => getJSON<LeadFacets>(`/leads/facets${query}`, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useLead(id: number | null) {
+  return useQuery({
+    queryKey: ["lead", id],
+    enabled: id !== null,
+    queryFn: async ({ signal }) => {
+      const [lead, evidence] = await Promise.all([
+        getJSON<Lead>(`/leads/${id}`, signal),
+        getJSON<{ evidence: ContactEvidence[] }>(`/leads/${id}/evidence`, signal),
+      ]);
+      return { lead, evidence: evidence.evidence ?? [] };
+    },
+  });
+}
+
+export function useHealth() {
+  return useQuery({
+    queryKey: ["health"],
+    queryFn: ({ signal }) => getJSON<{ status: string }>("/health", signal),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+}
+
+const isActive = (job: DiscoveryJob) => job.status === "RUNNING" || job.status === "PENDING";
+
+export function useJobs(limit = 8) {
+  return useQuery({
+    queryKey: ["jobs", limit],
+    queryFn: ({ signal }) => getJSON<{ items: DiscoveryJob[] }>(`/discovery/jobs?limit=${limit}`, signal),
+    // Poll while any job is still running so progress bars stay live.
+    refetchInterval: (q) => (q.state.data?.items.some(isActive) ? 5_000 : 30_000),
+  });
+}
+
+export function useStates() {
+  return useQuery({
+    queryKey: ["discovery-states"],
+    queryFn: ({ signal }) => getJSON<DiscoveryPlan>("/discovery/plan?batch_size=10", signal),
+    staleTime: Infinity,
+  });
+}
+
+export function useStartHotDiscovery() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { state: string | null; limit?: number | null; force?: boolean }) =>
+      postJSON<{ job_id: string; total_locations: number; state: string }>("/discovery/hot-run", body),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
+export function useStartIndiaImport() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { state: string | null; include_horeca: boolean; refresh_extract?: boolean }) =>
+      postJSON<{ job_id: string; state: string; total_locations: number }>("/discovery/india-import", body),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
+export function useStartCustomDiscovery() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (customLocation: string) =>
+      postJSON<{ job_id: string }>("/discovery/run", {
+        custom_location: customLocation,
+        batch_size: 1,
+        batch_index: 1,
+        delay: 3,
+        force: false,
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
+export { isActive as isJobActive };
+
+/* ---------------- outreach / portfolio ---------------- */
+
+export interface OutreachResponse {
+  outreach: OutreachState;
+  activities: Activity[];
+}
+
+export interface ActivityInput {
+  activity_type: ActivityType;
+  channel?: Channel | null;
+  outcome?: Outcome | null;
+  notes?: string | null;
+  next_follow_up?: string | null;
+  created_by?: string | null;
+}
+
+export interface OutreachPatch {
+  contact_person?: string | null;
+  designation?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+  next_follow_up?: string | null;
+  status?: Stage;
+  outcome?: Outcome | null;
+  created_by?: string | null;
+}
+
+export function useOutreach(id: number | null) {
+  return useQuery({
+    queryKey: ["outreach", id],
+    enabled: id !== null,
+    queryFn: ({ signal }) => getJSON<OutreachResponse>(`/leads/${id}/outreach`, signal),
+  });
+}
+
+function useOutreachMutation<V>(fn: (id: number, body: V) => Promise<OutreachResponse>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: V }) => fn(id, body),
+    onSuccess: (data, { id }) => {
+      client.setQueryData(["outreach", id], data);
+      // Stage / reach changes affect lists, counts and the portfolio.
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["lead", id] });
+      void client.invalidateQueries({ queryKey: ["portfolio"] });
+    },
+  });
+}
+
+export const useLogActivity = () =>
+  useOutreachMutation<ActivityInput>((id, body) => postJSON<OutreachResponse>(`/leads/${id}/activities`, body));
+
+export const useUpdateOutreach = () =>
+  useOutreachMutation<OutreachPatch>((id, body) => patchJSON<OutreachResponse>(`/leads/${id}/outreach`, body));
+
+export function usePortfolio() {
+  return useQuery({
+    queryKey: ["portfolio"],
+    queryFn: ({ signal }) => getJSON<PortfolioSummary>("/portfolio/summary", signal),
+  });
+}
+
+/* ---------------- messaging, templates, inbound ---------------- */
+
+/** Absolute URL for an API-relative path (banner images etc.). */
+export const apiUrl = (path: string) => `${API_BASE}${path}`;
+
+export function useOutreachStatus() {
+  return useQuery({
+    queryKey: ["outreach-status"],
+    queryFn: ({ signal }) => getJSON<OutreachStatus>("/outreach/status", signal),
+    staleTime: 60_000,
+  });
+}
+
+export function useDraft(leadId: number | null, audience: string | null, senderName: string) {
+  const query = toQuery({ audience, sender_name: senderName });
+  return useQuery({
+    queryKey: ["draft", leadId, query],
+    enabled: leadId !== null,
+    queryFn: ({ signal }) => getJSON<MessageDraft>(`/leads/${leadId}/draft${query}`, signal),
+    staleTime: 0,
+  });
+}
+
+export function useEmailPreview(audience: string, body: string) {
+  return useQuery<{ html: string }>({
+    queryKey: ["email-preview", audience, body],
+    enabled: Boolean(audience),
+    queryFn: async ({ signal }) =>
+      (await request("/outreach/preview", { method: "POST", body: JSON.stringify({ audience, body }), signal })).json() as Promise<{ html: string }>,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSendEmail() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: { to: string; subject: string; body: string; audience: string; created_by?: string | null } }) =>
+      postJSON<OutreachResponse & { status: "SENT" | "MOCK"; message: string }>(`/leads/${id}/email`, body),
+    onSuccess: (data, { id }) => {
+      client.setQueryData(["outreach", id], { outreach: data.outreach, activities: data.activities });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["lead", id] });
+      void client.invalidateQueries({ queryKey: ["portfolio"] });
+      void client.invalidateQueries({ queryKey: ["messages", id] });
+    },
+  });
+}
+
+export function useLeadMessages(leadId: number | null) {
+  return useQuery({
+    queryKey: ["messages", leadId],
+    enabled: leadId !== null,
+    queryFn: ({ signal }) => getJSON<{ items: SentMessage[] }>(`/leads/${leadId}/messages`, signal),
+  });
+}
+
+export function useTemplates() {
+  return useQuery({
+    queryKey: ["templates"],
+    queryFn: ({ signal }) => getJSON<{ items: MessageTemplate[] }>("/outreach/templates", signal),
+  });
+}
+
+export function useSaveTemplate() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ audience, body }: { audience: string; body: Pick<MessageTemplate, "email_subject" | "email_body" | "whatsapp_body"> }) =>
+      request(`/outreach/templates/${audience}`, { method: "PUT", body: JSON.stringify(body) }).then((r) => r.json() as Promise<MessageTemplate>),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["templates"] });
+      void client.invalidateQueries({ queryKey: ["draft"] });
+    },
+  });
+}
+
+export function useResetTemplate() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (audience: string) => request(`/outreach/templates/${audience}`, { method: "DELETE" }).then((r) => r.json() as Promise<MessageTemplate>),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["templates"] });
+      void client.invalidateQueries({ queryKey: ["draft"] });
+    },
+  });
+}
+
+export function useBannerMutation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ audience, file }: { audience: string; file: File | null }) => {
+      if (!file) return request(`/outreach/templates/${audience}/banner`, { method: "DELETE" }).then((r) => r.json());
+      const form = new FormData();
+      form.append("image", file);
+      return fetch(`${API_BASE}/outreach/templates/${audience}/banner`, { method: "POST", body: form }).then(async (r) => {
+        if (!r.ok) throw new ApiError(((await r.json().catch(() => ({}))) as { detail?: string }).detail ?? "Upload failed", r.status);
+        return r.json();
+      });
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["templates"] });
+      void client.invalidateQueries({ queryKey: ["draft"] });
+      void client.invalidateQueries({ queryKey: ["email-preview"] });
+    },
+  });
+}
+
+export function useAddLead() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ManualLeadInput) => postJSON<{ lead_id: number; created: boolean }>("/leads/manual", body),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["facets"] });
+      void client.invalidateQueries({ queryKey: ["portfolio"] });
+    },
+  });
+}
+
+export function useIndiaMartSync() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => postJSON<{ status: string; message: string }>("/integrations/indiamart/sync", {}),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["outreach-status"] });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["portfolio"] });
+    },
+  });
+}
+
+/* ---------------- bulk email campaigns ---------------- */
+
+export const isCampaignActive = (c: Pick<EmailCampaign, "status">) =>
+  c.status === "QUEUED" || c.status === "RUNNING" || c.status === "CANCELLING";
+
+export function useCampaignPreview(filters: LeadFilters, skipAlreadyEmailed: boolean, enabled: boolean, channel: CampaignChannel = "email") {
+  return useQuery({
+    queryKey: ["campaign-preview", channel, filters, skipAlreadyEmailed],
+    enabled,
+    queryFn: () => postJSON<CampaignPreview>("/campaigns/preview", { filters, channel, skip_already_emailed: skipAlreadyEmailed }),
+    staleTime: 0,
+  });
+}
+
+export function useStartCampaign() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { filters: LeadFilters; channel: CampaignChannel; skip_already_emailed: boolean; created_by?: string | null }) =>
+      postJSON<EmailCampaign>("/campaigns", body),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["campaigns"] }),
+  });
+}
+
+export function useCampaign(id: number | null) {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: ["campaign", id],
+    enabled: id !== null,
+    queryFn: async ({ signal }) => {
+      const campaign = await getJSON<EmailCampaign>(`/campaigns/${id}`, signal);
+      if (!isCampaignActive(campaign)) {
+        // Sent emails change stages, counts and the portfolio.
+        void client.invalidateQueries({ queryKey: ["leads"] });
+        void client.invalidateQueries({ queryKey: ["portfolio"] });
+        void client.invalidateQueries({ queryKey: ["campaigns"] });
+      }
+      return campaign;
+    },
+    refetchInterval: (q) => (q.state.data && !isCampaignActive(q.state.data) ? false : 2_000),
+  });
+}
+
+export function useCampaigns(limit = 5) {
+  return useQuery({
+    queryKey: ["campaigns", limit],
+    queryFn: ({ signal }) => getJSON<{ items: EmailCampaign[] }>(`/campaigns?limit=${limit}`, signal),
+    refetchInterval: (q) => (q.state.data?.items.some(isCampaignActive) ? 3_000 : false),
+  });
+}
+
+export function useCancelCampaign() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => postJSON<EmailCampaign>(`/campaigns/${id}/cancel`, {}),
+    onSuccess: (data) => {
+      client.setQueryData(["campaign", data.id], data);
+      void client.invalidateQueries({ queryKey: ["campaigns"] });
+    },
+  });
+}
+
+/* ---------------- Gmail sending account ---------------- */
+
+export function useGmailConnection() {
+  const client = useQueryClient();
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ["outreach-status"] });
+    void client.invalidateQueries({ queryKey: ["campaign-preview"] });
+  };
+  const connect = useMutation({
+    mutationFn: (body: { username: string; password: string; from_name?: string }) =>
+      postJSON<OutreachStatus["email"]>("/outreach/email/connect", body),
+    onSuccess: refresh,
+  });
+  const disconnect = useMutation({
+    mutationFn: () => postJSON<OutreachStatus["email"]>("/outreach/email/disconnect", {}),
+    onSuccess: refresh,
+  });
+  const test = useMutation({
+    mutationFn: (to: string | null) => postJSON<{ status: string; message: string }>("/outreach/email/test", { to }),
+  });
+  return { connect, disconnect, test };
+}

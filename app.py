@@ -1,0 +1,655 @@
+from typing import Literal, Optional
+import tempfile
+import os
+from starlette.background import BackgroundTask
+from pathlib import Path
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.middleware.cors import CORSMiddleware
+from lead_engine.export import export_leads_csv, export_leads_excel
+
+from fastapi import FastAPI, BackgroundTasks, Depends, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from lead_engine.india_locations import get_states, get_location_batches
+from lead_engine.storage import (
+    init_storage,
+    get_leads,
+    count_leads,
+    get_lead_by_id,
+    get_contact_evidence,
+    get_lead_facets,
+)
+from lead_engine.discovery_state import (
+    create_discovery_job,
+    update_discovery_job,
+    get_discovery_job,
+    list_discovery_jobs,
+)
+from lead_engine.india_discovery import run_batch
+from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
+from lead_engine import osm_extract, outreach
+from datetime import date
+from contextlib import asynccontextmanager
+
+from lead_engine.whatsapp_routes import router as whatsapp_router
+from lead_engine.whatsapp_storage import init_whatsapp_storage
+from lead_engine.outreach_routes import router as outreach_router
+from lead_engine.indiamart import AutoSync
+from lead_engine import campaigns
+
+
+_indiamart_sync = AutoSync()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    init_storage()
+    init_whatsapp_storage()
+    campaigns.mark_interrupted()  # campaigns cut short by a restart
+    _indiamart_sync.start()  # no-op unless INDIAMART_CRM_KEY is configured
+    yield
+    _indiamart_sync.stop()
+
+
+app = FastAPI(
+    title="Dhampur Green Lead Discovery API",
+    description="India-wide B2B / B2C business lead discovery and enrichment backend",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+
+app.include_router(whatsapp_router)
+app.include_router(outreach_router)
+
+# Allows `next dev` (localhost:3000) to call the API during development.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+class DiscoveryRequest(BaseModel):
+    state: Optional[str] = None
+    custom_location: Optional[str] = Field(default=None, max_length=200)
+    batch_size: int = Field(default=10, ge=1, le=50)
+    batch_index: int = Field(default=1, ge=1)
+    delay: float = Field(default=3.0, ge=0, le=30)
+    force: bool = False
+
+
+def execute_discovery_job(
+    job_id, state, batch_size, batch_index, delay, force,
+    custom_location=None,
+):
+    try:
+        run_batch(
+            state=state,
+            batch_size=batch_size,
+            batch_index=batch_index,
+            delay=delay,
+            save=True,
+            force=force,
+            job_id=job_id,
+            custom_location=custom_location,
+        )
+    except Exception as exc:
+        try:
+            update_discovery_job(
+                job_id,
+                status="FAILED",
+                error_message=f"{type(exc).__name__}: {exc}",
+            )
+        except Exception:
+            pass
+
+
+Segment = Literal["B2B", "B2C"]
+Tier = Literal["HIGH", "MEDIUM", "LOW"]
+SortOrder = Literal["score", "fit", "reach", "contacted", "followup", "recent", "name"]
+Stage = Literal["TO_APPROACH", "APPROACHED", "REVERTED"]
+Outcome = Literal["INTERESTED", "FOLLOW_UP", "NOT_INTERESTED", "CONVERTED"]
+Channel = Literal["CALL", "EMAIL", "WHATSAPP", "SOCIAL", "VISIT", "MEETING", "OTHER"]
+
+
+def lead_filters(
+    segment: Optional[Segment] = Query(default=None, description="B2B or B2C"),
+    state: Optional[str] = Query(default=None, max_length=100),
+    city_name: Optional[str] = Query(default=None, max_length=100),
+    search: Optional[str] = Query(default=None, max_length=120),
+    min_buyer_fit: Optional[int] = Query(default=None, ge=0, le=100),
+    tier: Optional[Tier] = Query(default=None, description="HIGH = hot leads"),
+    has_contact: Optional[bool] = Query(default=None),
+    stage: Optional[Stage] = Query(default=None, description="Outreach stage"),
+    outcome: Optional[Outcome] = Query(default=None, description="Response outcome"),
+    reachable: Optional[bool] = Query(
+        default=None, description="true = approachable leads (phone, WhatsApp, email, website or social)"
+    ),
+    audience: Optional[str] = Query(default=None, max_length=40, description="Business type, e.g. bakery"),
+    origin: Optional[Literal["inbound", "discovered"]] = Query(default=None),
+):
+    """Optional segment / location / search filters shared by lead endpoints."""
+    filters = {
+        "segment": segment,
+        "state": (state or "").strip() or None,
+        "city_name": (city_name or "").strip() or None,
+        "search": (search or "").strip() or None,
+        "min_buyer_fit": min_buyer_fit,
+        "tier": tier,
+        "has_contact": has_contact,
+        "stage": stage,
+        "outcome": outcome,
+        "reachable": reachable,
+        "audience": (audience or "").strip() or None,
+        "origin": origin,
+    }
+    return {key: value for key, value in filters.items() if value is not None}
+
+
+@app.get("/health")
+def health():
+    try:
+        init_storage()
+        init_whatsapp_storage()
+        return {
+            "status": "healthy",
+            "service": "Dhampur Green Lead Discovery API",
+            "database": "connected",
+        }
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Database unavailable: {exc}",
+        )
+
+
+@app.get("/discovery/plan")
+def discovery_plan(
+    state: Optional[str] = None,
+    batch_size: int = Query(default=10, ge=1, le=50),
+    custom_location: Optional[str] = Query(default=None, max_length=200),
+):
+    custom_location = " ".join((custom_location or "").strip().split())
+
+    if custom_location:
+        if state:
+            raise HTTPException(
+                status_code=400,
+                detail="Choose either a state batch or a custom location",
+            )
+
+        location_query = custom_location
+        if not location_query.lower().endswith(", india"):
+            location_query = f"{location_query}, India"
+
+        return {
+            "mode": "custom_location",
+            "state": None,
+            "custom_location": custom_location,
+            "batch_size": 1,
+            "total_batches": 1,
+            "total_locations": 1,
+            "batches": [
+                {
+                    "batch_index": 1,
+                    "locations": [location_query],
+                }
+            ],
+        }
+
+    if state:
+        matched = next(
+            (s for s in get_states() if s.lower() == state.strip().lower()),
+            None,
+        )
+        if matched is None:
+            raise HTTPException(status_code=400, detail="Invalid state or UT")
+        state = matched
+
+    batches = get_location_batches(batch_size=batch_size, state=state)
+
+    return {
+        "mode": "bulk",
+        "states": get_states(),
+        "state": state or "ALL INDIA",
+        "batch_size": batch_size,
+        "total_batches": len(batches),
+        "total_locations": sum(len(batch) for batch in batches),
+        "batches": [
+            {
+                "batch_index": index,
+                "locations": [
+                    location["query_location"] for location in batch
+                ],
+            }
+            for index, batch in enumerate(batches, 1)
+        ],
+    }
+
+
+@app.post("/discovery/run", status_code=202)
+def start_discovery(
+    request: DiscoveryRequest,
+    background_tasks: BackgroundTasks,
+):
+    state = None
+    custom_location = (request.custom_location or "").strip() or None
+
+    if custom_location and request.state:
+        raise HTTPException(
+            status_code=400,
+            detail="Choose either a state batch or a custom location",
+        )
+
+    if custom_location:
+        if request.batch_index != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Custom location discovery uses batch_index=1",
+            )
+        location_query = custom_location
+        if "india" not in location_query.lower():
+            location_query = f"{location_query}, India"
+        selected_batch = [{"query_location": location_query}]
+        job_state = f"CUSTOM: {custom_location}"
+        job_batch_size = 1
+        job_batch_index = 1
+    else:
+        if request.state:
+            state = next(
+                (
+                    s for s in get_states()
+                    if s.lower() == request.state.strip().lower()
+                ),
+                None,
+            )
+            if state is None:
+                raise HTTPException(status_code=400, detail="Invalid state or UT")
+
+        batches = get_location_batches(
+            batch_size=request.batch_size,
+            state=state,
+        )
+
+        if not batches:
+            raise HTTPException(status_code=400, detail="No locations available")
+
+        if request.batch_index > len(batches):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid batch_index. Choose 1 to {len(batches)}",
+            )
+
+        selected_batch = batches[request.batch_index - 1]
+        job_state = state
+        job_batch_size = request.batch_size
+        job_batch_index = request.batch_index
+
+    init_storage()
+
+    job_id = create_discovery_job(
+        state=job_state,
+        batch_size=job_batch_size,
+        batch_index=job_batch_index,
+        total_locations=len(selected_batch),
+    )
+
+    background_tasks.add_task(
+        execute_discovery_job,
+        job_id,
+        state,
+        job_batch_size,
+        job_batch_index,
+        request.delay,
+        request.force,
+        custom_location,
+    )
+
+    return {
+        "message": "Discovery job accepted",
+        "job_id": job_id,
+        "status": "PENDING",
+        "state": job_state or "ALL INDIA",
+        "batch_index": job_batch_index,
+        "total_locations": len(selected_batch),
+        "mode": "custom_location" if custom_location else "bulk",
+    }
+
+
+class HotDiscoveryRequest(BaseModel):
+    state: Optional[str] = None
+    limit: Optional[int] = Field(default=None, ge=1, le=500)
+    force: bool = False
+
+
+def execute_hot_discovery(job_id, state, limit, force):
+    try:
+        run_hot_discovery(state=state, limit=limit, force=force, job_id=job_id)
+    except Exception as exc:
+        try:
+            update_discovery_job(job_id, status="FAILED", error_message=f"{type(exc).__name__}: {exc}")
+        except Exception:
+            pass
+
+
+@app.post("/discovery/hot-run", status_code=202)
+def start_hot_discovery(request: HotDiscoveryRequest, background_tasks: BackgroundTasks):
+    """Fast hot-lead discovery across all India (or one state)."""
+    state = None
+    if request.state:
+        state = next(
+            (s for s in get_states() if s.lower() == request.state.strip().lower()),
+            None,
+        )
+        if state is None:
+            raise HTTPException(status_code=400, detail="Invalid state or UT")
+
+    total = sum(len(batch) for batch in get_location_batches(batch_size=50, state=state))
+    if request.limit:
+        total = min(total, request.limit)
+
+    init_storage()
+    job_id = create_discovery_job(
+        state=f"HOT: {state or 'ALL INDIA'}",
+        batch_size=total,
+        batch_index=1,
+        total_locations=total,
+    )
+    background_tasks.add_task(execute_hot_discovery, job_id, state, request.limit, request.force)
+
+    return {
+        "message": "Hot-lead discovery accepted",
+        "job_id": job_id,
+        "status": "PENDING",
+        "state": state or "ALL INDIA",
+        "total_locations": total,
+        "categories": HOT_CATEGORIES,
+    }
+
+
+class IndiaImportRequest(BaseModel):
+    state: Optional[str] = None
+    include_horeca: bool = False
+    crawl_limit: int = Field(default=osm_extract.DEFAULT_CRAWL_LIMIT, ge=0, le=5000)
+    refresh_extract: bool = False
+
+
+def execute_india_import(job_id, request: IndiaImportRequest):
+    try:
+        osm_extract.run_india_import(
+            state=request.state,
+            include_horeca=request.include_horeca,
+            crawl_limit=request.crawl_limit,
+            refresh_extract=request.refresh_extract,
+            job_id=job_id,
+        )
+    except Exception:
+        pass  # run_india_import already marked the job FAILED
+
+
+@app.post("/discovery/india-import", status_code=202)
+def start_india_import(request: IndiaImportRequest, background_tasks: BackgroundTasks):
+    """Import every mapped business in India (or one state) from the OSM extract."""
+    if any(
+        job["status"] in ("PENDING", "RUNNING") and (job["state"] or "").startswith("OSM IMPORT")
+        for job in list_discovery_jobs(20)
+    ):
+        raise HTTPException(status_code=409, detail="An India import is already running")
+
+    state = None
+    if request.state:
+        state = next((s for s in get_states() if s.lower() == request.state.strip().lower()), None)
+        if state is None:
+            raise HTTPException(status_code=400, detail="Invalid state or UT")
+        request.state = state
+
+    init_storage()
+    total = 1 if state else len(get_states())
+    job_id = create_discovery_job(
+        state=f"OSM IMPORT: {state or 'ALL INDIA'}",
+        batch_size=total,
+        batch_index=1,
+        total_locations=total,
+    )
+    background_tasks.add_task(execute_india_import, job_id, request)
+    return {"message": "India import accepted", "job_id": job_id, "state": state or "ALL INDIA", "total_locations": total}
+
+
+@app.get("/discovery/jobs")
+def discovery_jobs(limit: int = Query(default=10, ge=1, le=100)):
+    return {"items": list_discovery_jobs(limit)}
+
+
+@app.get("/discovery/jobs/{job_id}")
+def discovery_job_status(job_id: str):
+    job = get_discovery_job(job_id)
+
+    if job is None:
+        raise HTTPException(status_code=404, detail="Discovery job not found")
+
+    return job
+
+
+@app.get("/leads")
+def list_leads(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    city: Optional[str] = None,
+    category: Optional[str] = None,
+    min_score: Optional[int] = Query(default=None, ge=0, le=100),
+    sort: SortOrder = "score",
+    filters: dict = Depends(lead_filters),
+):
+    items = get_leads(
+        limit=limit,
+        offset=offset,
+        city=city,
+        category=category,
+        min_score=min_score,
+        sort=sort,
+        **filters,
+    )
+
+    total = count_leads(
+        city=city,
+        category=category,
+        min_score=min_score,
+        **filters,
+    )
+
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "items": items,
+    }
+
+
+
+@app.get("/leads/facets")
+def lead_facets(
+    category: Optional[str] = None,
+    filters: dict = Depends(lead_filters),
+):
+    """Segment, state, city and category counts for the leads dashboard."""
+    return get_lead_facets(category=category, **filters)
+
+
+@app.get("/leads/export.csv")
+def download_leads_csv(
+    city: Optional[str] = None,
+    category: Optional[str] = None,
+    min_score: Optional[int] = Query(default=None, ge=0, le=100),
+    filters: dict = Depends(lead_filters),
+):
+    file_descriptor, file_path = tempfile.mkstemp(suffix=".csv")
+    os.close(file_descriptor)
+
+    try:
+        export_leads_csv(
+            file_path,
+            city=city,
+            category=category,
+            min_score=min_score,
+            **filters,
+        )
+        return FileResponse(
+            file_path,
+            media_type="text/csv",
+            filename="dhampur_green_leads.csv",
+            background=BackgroundTask(os.unlink, file_path),
+        )
+    except Exception:
+        if os.path.exists(file_path):
+            os.unlink(file_path)
+        raise
+
+
+@app.get("/leads/export.xlsx")
+def download_leads_excel(
+    city: Optional[str] = None,
+    category: Optional[str] = None,
+    min_score: Optional[int] = Query(default=None, ge=0, le=100),
+    filters: dict = Depends(lead_filters),
+):
+    file_descriptor, file_path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(file_descriptor)
+
+    try:
+        export_leads_excel(
+            file_path,
+            city=city,
+            category=category,
+            min_score=min_score,
+            **filters,
+        )
+        return FileResponse(
+            file_path,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            filename="dhampur_green_leads.xlsx",
+            background=BackgroundTask(os.unlink, file_path),
+        )
+    except Exception:
+        if os.path.exists(file_path):
+            os.unlink(file_path)
+        raise
+
+@app.get("/leads/{lead_id}")
+def lead_details(lead_id: int):
+    lead = get_lead_by_id(lead_id)
+
+    if lead is None:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    return lead
+
+
+class ActivityRequest(BaseModel):
+    activity_type: Literal["APPROACH", "RESPONSE", "NOTE"]
+    channel: Optional[Channel] = None
+    outcome: Optional[Outcome] = None
+    notes: Optional[str] = Field(default=None, max_length=4000)
+    next_follow_up: Optional[date] = None
+    created_by: Optional[str] = Field(default=None, max_length=80)
+
+
+class OutreachUpdate(BaseModel):
+    contact_person: Optional[str] = Field(default=None, max_length=120)
+    designation: Optional[str] = Field(default=None, max_length=120)
+    contact_phone: Optional[str] = Field(default=None, max_length=40)
+    contact_email: Optional[str] = Field(default=None, max_length=160)
+    next_follow_up: Optional[date] = None
+    status: Optional[Stage] = None
+    outcome: Optional[Outcome] = None
+    created_by: Optional[str] = Field(default=None, max_length=80)
+
+
+def _require_lead(lead_id: int):
+    if get_lead_by_id(lead_id) is None:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+
+@app.get("/leads/{lead_id}/outreach")
+def lead_outreach(lead_id: int):
+    _require_lead(lead_id)
+    return outreach.get_outreach(lead_id)
+
+
+@app.post("/leads/{lead_id}/activities", status_code=201)
+def log_lead_activity(lead_id: int, request: ActivityRequest):
+    """Record an approach, a response (with outcome) or a note."""
+    _require_lead(lead_id)
+    if request.activity_type == "RESPONSE" and request.outcome is None:
+        raise HTTPException(status_code=422, detail="Choose the response outcome")
+    return outreach.record_activity(lead_id, **request.model_dump())
+
+
+@app.patch("/leads/{lead_id}/outreach")
+def update_lead_outreach(lead_id: int, request: OutreachUpdate):
+    """Update decision-maker details, follow-up date or override the stage."""
+    _require_lead(lead_id)
+    fields = request.model_dump(exclude_unset=True)
+    created_by = fields.pop("created_by", None)
+    return outreach.update_outreach(lead_id, created_by=created_by, **fields)
+
+
+@app.get("/portfolio/summary")
+def portfolio_summary():
+    """Outreach pipeline numbers for the portfolio dashboard."""
+    return outreach.portfolio_summary()
+
+
+@app.get("/leads/{lead_id}/evidence")
+def lead_evidence(lead_id: int):
+    lead = get_lead_by_id(lead_id)
+
+    if lead is None:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    return {
+        "lead_id": lead_id,
+        "evidence": get_contact_evidence(lead_id),
+    }
+
+
+
+
+
+# Frontend dashboard
+# Next.js static export (frontend-next/ -> `npm run build` -> frontend-next/out)
+# is served at /app; the original static dashboard remains as a fallback.
+BASE_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = BASE_DIR / "frontend"
+NEXT_BUILD_DIR = BASE_DIR / "frontend-next" / "out"
+
+app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+class NextExportFiles(StaticFiles):
+    """
+    Static files for the Next.js export. The client router requests segment
+    payloads as `__next.<segment>.__PAGE__.txt`, while the export writes them
+    as `__next.<segment>/__PAGE__.txt`; map one to the other on a miss.
+    """
+
+    def get_path(self, scope):
+        path = super().get_path(scope)
+        name = Path(path).name
+        if name.startswith("__next.") and name.endswith(".txt") and name.count(".") > 2:
+            candidate = Path(path).parent / ("__next." + name[len("__next."):-len(".txt")].replace(".", "/") + ".txt")
+            full_original = Path(self.directory) / path
+            if not full_original.exists() and (Path(self.directory) / candidate).exists():
+                return str(candidate)
+        return path
+
+
+if NEXT_BUILD_DIR.is_dir():
+    app.mount("/app", NextExportFiles(directory=str(NEXT_BUILD_DIR), html=True), name="dashboard")
+
+
+@app.get("/")
+def frontend_dashboard():
+    if NEXT_BUILD_DIR.is_dir():
+        return RedirectResponse(url="/app/")
+    return FileResponse(str(FRONTEND_DIR / "index.html"))

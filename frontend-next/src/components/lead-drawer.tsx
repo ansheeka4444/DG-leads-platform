@@ -1,0 +1,269 @@
+"use client";
+
+import { ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useLead } from "@/lib/api";
+import { humanize, safeHttpUrl, SEGMENT_META } from "@/lib/format";
+import type { Channel, Lead } from "@/lib/types";
+import { ComposeEmail } from "./compose-email";
+import { OutreachPanel } from "./outreach-panel";
+import { WhatsAppShare } from "./whatsapp-share";
+import { FitMeter, ReachIndicator, SegmentBadge, StageBadge } from "./ui";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Opens Gmail compose with Dhampur Green's introduction template. */
+export function gmailComposeUrl(lead: Pick<Lead, "email" | "business_name">) {
+  const email = String(lead.email ?? "").trim();
+  const subject = "Together, We Grow | Introducing Dhampur Green";
+  const body = `Dear ${lead.business_name || "Team"} Team,
+
+Greetings from Dhampur Green!
+
+At Dhampur Green, we believe every step towards a better tomorrow begins with people.
+
+From supporting farmers in the fields to empowering women and nurturing communities, we believe growth is meaningful when it creates value for everyone.
+
+We would love to introduce our work and explore how we could connect with your business.
+
+Together, We Grow.
+
+Growing Goodness. Creating Impact. Together.
+
+Regards,
+Team Dhampur Green
+care@dhampurgreen.com`;
+  return (
+    `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}` +
+    `&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` +
+    `&authuser=${encodeURIComponent("care@dhampurgreen.com")}`
+  );
+}
+
+export const hasValidEmail = (lead: Pick<Lead, "email">) => EMAIL_RE.test(String(lead.email ?? "").trim());
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-surface-2 px-3.5 py-3">
+      <dt className="text-[11px] font-medium text-muted">{label}</dt>
+      <dd className="mt-1 break-words text-sm font-semibold">{children || <span className="font-normal text-muted">Not available</span>}</dd>
+    </div>
+  );
+}
+
+export type LeadAction = "email" | "whatsapp" | "";
+
+export function LeadDrawer({
+  leadId,
+  onClose,
+  initialAction = "",
+  onActionConsumed,
+}: {
+  leadId: number | null;
+  onClose: () => void;
+  /** Open the email / WhatsApp composer straight away (e.g. from a table button). */
+  initialAction?: LeadAction;
+  onActionConsumed?: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { data, isPending, error } = useLead(leadId);
+  const [suggested, setSuggested] = useState<Channel | null>(null);
+  const [composer, setComposer] = useState<LeadAction>("");
+
+  useEffect(() => {
+    setSuggested(null);
+    setComposer("");
+  }, [leadId]);
+
+  useEffect(() => {
+    if (initialAction && data?.lead) {
+      setComposer(initialAction);
+      onActionConsumed?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialAction, data?.lead?.id]);
+
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (leadId !== null && !el.open) el.showModal();
+    if (leadId === null && el.open) el.close();
+  }, [leadId]);
+
+  const lead = data?.lead;
+  const website = safeHttpUrl(lead?.website);
+
+  return (
+    <dialog
+      ref={dialog}
+      onClose={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => e.target === dialog.current && onClose()}
+      aria-labelledby="lead-title"
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-2xl bg-transparent p-0 text-fg backdrop:bg-black/45 backdrop:backdrop-blur-[2px] open:animate-in"
+    >
+      <div className="flex h-full flex-col border-l border-border bg-surface shadow-2xl">
+        <header className="flex items-start justify-between gap-4 border-b border-border p-5">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold tracking-[0.16em] text-brand">BUSINESS PROFILE</span>
+            {isPending ? (
+              <div className="skeleton mt-2 h-7 w-56" />
+            ) : (
+              <h2 id="lead-title" className="mt-1 font-display text-xl font-extrabold leading-tight">
+                {lead?.business_name || "Lead details"}
+              </h2>
+            )}
+            {lead && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+                <SegmentBadge segment={lead.segment} />
+                <StageBadge stage={lead.outreach_status} outcome={lead.outreach_outcome} />
+                <span className="font-semibold text-fg">{lead.audience_label}</span>
+                <span>· {humanize(lead.category)}</span>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin size={12} />
+                  {[lead.city_name, lead.state_name].filter(Boolean).join(", ") || "Location unknown"}
+                </span>
+              </div>
+            )}
+          </div>
+          <button type="button" className="btn-icon shrink-0" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {error && <p className="rounded-xl bg-hot-soft p-3 text-sm text-hot">{error.message}</p>}
+          {isPending && Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-16" />)}
+
+          {lead && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {lead.phone && (
+                  <a href={`tel:${lead.phone}`} onClick={() => setSuggested("CALL")} className="btn-primary">
+                    <Phone size={15} /> Call {lead.phone}
+                  </a>
+                )}
+                {lead.contact_phone && lead.contact_phone !== lead.phone && (
+                  <a href={`tel:${lead.contact_phone}`} onClick={() => setSuggested("CALL")} className="btn-primary">
+                    <Phone size={15} /> Call {lead.contact_person || "decision maker"}
+                  </a>
+                )}
+                {lead.whatsapp_number && (
+                  <button type="button" onClick={() => setComposer("whatsapp")} className="btn-ghost">
+                    <MessageCircle size={15} /> WhatsApp with banner
+                  </button>
+                )}
+                <button type="button" onClick={() => setComposer("email")} className="btn-ghost">
+                  <Mail size={15} /> Email with banner
+                </button>
+                {website && (
+                  <a href={website} target="_blank" rel="noopener" className="btn-ghost">
+                    <Globe size={15} /> Website
+                  </a>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3.5 py-2.5">
+                <span className="text-xs font-semibold text-muted">Reachability</span>
+                <ReachIndicator score={lead.reach_score} channels={lead.reach_channels} />
+              </div>
+
+              <OutreachPanel leadId={lead.id} suggestedChannel={suggested} />
+
+              <section className="rounded-2xl border border-border p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="flex items-center gap-2 font-display text-sm font-bold">
+                    <Sparkles size={15} className="text-hot" /> Buyer fit
+                  </h3>
+                  <FitMeter score={lead.buyer_fit_score} tier={lead.buyer_fit_tier} />
+                </div>
+                {lead.buyer_fit_reasons.length > 0 && (
+                  <ul className="mt-3 space-y-1.5 text-sm text-muted">
+                    {lead.buyer_fit_reasons.map((reason) => (
+                      <li key={reason} className="flex gap-2">
+                        <span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" />
+                        {reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {lead.buyer_fit_keywords.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {lead.buyer_fit_keywords.map((k) => (
+                      <span key={k} className="rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                        {k}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <Field label="Segment">{`${SEGMENT_META[lead.segment].title} · ${SEGMENT_META[lead.segment].subtitle}`}</Field>
+                <Field label="Category">{humanize(lead.category)}</Field>
+                <Field label="City">{lead.city_name}</Field>
+                <Field label="State">{lead.state_name}</Field>
+                <div className="sm:col-span-2">
+                  <Field label="Address">{lead.address}</Field>
+                </div>
+                <Field label="Phone">{lead.phone}</Field>
+                <Field label="Email">{lead.email}</Field>
+                <Field label="Contact confidence">{lead.confidence && `${lead.confidence} (${lead.score ?? 0}/100)`}</Field>
+                <Field label="Source">
+                  {safeHttpUrl(lead.source_url) ? (
+                    <a href={safeHttpUrl(lead.source_url)!} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-brand hover:underline">
+                      {lead.source_name || "Source"} <ExternalLink size={12} />
+                    </a>
+                  ) : (
+                    lead.source_name
+                  )}
+                </Field>
+              </dl>
+
+              <section>
+                <h3 className="mb-2 flex items-center gap-2 font-display text-sm font-bold">
+                  <ShieldCheck size={15} className="text-brand" /> Contact evidence ({data.evidence.length})
+                </h3>
+                {data.evidence.length === 0 ? (
+                  <p className="text-sm text-muted">No crawled contact evidence for this lead.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {data.evidence.map((item) => {
+                      const source = safeHttpUrl(item.source_url);
+                      return (
+                        <li key={item.id} className="rounded-xl border border-border p-3 text-sm">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="break-all">
+                              {item.contact_type}: {item.contact_value}
+                            </strong>
+                            <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-muted">{item.status}</span>
+                          </div>
+                          {item.context && <p className="mt-1 text-xs text-muted">{item.context}</p>}
+                          {source && (
+                            <a href={source} target="_blank" rel="noopener" className="mt-1 inline-flex items-center gap-1 text-xs text-brand hover:underline">
+                              View source <ExternalLink size={11} />
+                            </a>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+      {lead && (
+        <>
+          <ComposeEmail lead={lead} open={composer === "email"} onClose={() => setComposer("")} />
+          <WhatsAppShare
+            lead={lead}
+            open={composer === "whatsapp"}
+            onClose={() => setComposer("")}
+            onOpened={() => setSuggested("WHATSAPP")}
+          />
+        </>
+      )}
+    </dialog>
+  );
+}

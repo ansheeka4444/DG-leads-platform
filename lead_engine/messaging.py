@@ -1,0 +1,120 @@
+"""
+Per-lead outreach drafts and email sending (banner + category template).
+"""
+
+from datetime import datetime, timezone
+
+from . import emailer
+from .audiences import AUDIENCES, audience_label
+from .message_templates import (
+    fill,
+    get_template,
+    lead_values,
+    plain_text_footer,
+    render_email_html,
+    resolve_banner,
+)
+from .outreach import record_activity
+from .storage import get_connection, get_lead_by_id, init_storage
+
+
+def banner_url(audience):
+    path = resolve_banner(audience)
+    version = int(path.stat().st_mtime)
+    return f"/outreach/banner/{audience}?v={version}"
+
+
+def draft_for_lead(lead, audience=None, sender_name=None):
+    """Template for the lead's business type, filled with its details."""
+    key = audience if audience in AUDIENCES else lead.get("audience")
+    template = get_template(key)
+    values = lead_values({**lead, "audience": template["audience"]}, sender_name)
+    email_to = (lead.get("contact_email") or lead.get("email") or "").strip()
+    return {
+        "lead_id": lead["id"],
+        "audience": template["audience"],
+        "audience_label": template["label"],
+        "email_to": email_to if emailer.is_valid_email(email_to) else "",
+        "email_subject": fill(template["email_subject"], values),
+        "email_body": fill(template["email_body"], values),
+        "whatsapp_body": fill(template["whatsapp_body"], values),
+        "whatsapp_number": lead.get("whatsapp_number") or "",
+        "banner_url": banner_url(template["audience"]),
+    }
+
+
+def preview_html(audience, body):
+    return render_email_html(body, banner_url(audience))
+
+
+def log_message(lead_id, channel, audience, recipient, subject, body, status,
+                error=None, provider_id=None, created_by=None, campaign_id=None):
+    init_storage()
+    with get_connection() as con:
+        con.execute(
+            "INSERT INTO outreach_messages (lead_id, channel, audience, recipient, subject, body, status, "
+            "error, provider_id, created_by, created_at, campaign_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (lead_id, channel, audience, recipient, subject, body, status, error, provider_id, created_by,
+             datetime.now(timezone.utc).isoformat(), campaign_id),
+        )
+        con.commit()
+
+
+def build_lead_email(to, subject, body, audience):
+    """MIME email with the business-type banner embedded inline."""
+    banner_path = resolve_banner(audience)
+    html_template = render_email_html(body, "{banner_src}", title=subject)
+    return emailer.build_message(
+        to, subject.strip(), body.strip() + plain_text_footer(), html_template, banner_path.read_bytes()
+    )
+
+
+def record_email_outcome(lead_id, to, subject, audience, status, created_by=None, campaign_id=None):
+    """A delivered email is a real approach: move the lead to Approached."""
+    source = f"campaign #{campaign_id}" if campaign_id else f"{audience_label(audience, short=True)} template"
+    if status == "SENT":
+        return record_activity(
+            lead_id, "APPROACH", channel="EMAIL",
+            notes=f"Email sent to {to}: {subject} ({source}, with banner)",
+            created_by=created_by,
+        )
+    return record_activity(
+        lead_id, "NOTE",
+        notes=f"Test email generated for {to} (not delivered): {subject}",
+        created_by=created_by,
+    )
+
+
+def send_lead_email(lead_id, to, subject, body, audience=None, created_by=None):
+    lead = get_lead_by_id(lead_id)
+    if lead is None:
+        raise LookupError("Lead not found")
+    to = (to or "").strip()
+    if not emailer.is_valid_email(to):
+        raise ValueError("Enter a valid recipient email address")
+    if not (subject or "").strip() or not (body or "").strip():
+        raise ValueError("Subject and message are required")
+
+    key = audience if audience in AUDIENCES else lead["audience"]
+    message = build_lead_email(to, subject, body, key)
+
+    try:
+        result = emailer.deliver(message, lead_id=lead_id)
+    except Exception as exc:
+        log_message(lead_id, "EMAIL", key, to, subject, body, "FAILED", error=str(exc)[:500], created_by=created_by)
+        raise
+
+    log_message(lead_id, "EMAIL", key, to, subject, body, result["status"], provider_id=result.get("provider_id"), created_by=created_by)
+    outreach = record_email_outcome(lead_id, to, subject, key, result["status"], created_by=created_by)
+    return {**result, **outreach}
+
+
+def message_history(lead_id, limit=20):
+    init_storage()
+    with get_connection() as con:
+        rows = con.execute(
+            "SELECT id, channel, audience, recipient, subject, status, error, created_by, created_at "
+            "FROM outreach_messages WHERE lead_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+            (int(lead_id), int(limit)),
+        ).fetchall()
+    return [dict(r) for r in rows]

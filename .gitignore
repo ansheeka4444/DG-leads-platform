@@ -1,0 +1,45 @@
+﻿# Secrets (Gmail App Password, API keys) - never commit
+.env
+.env.*
+!.env.example
+
+# Lead data: business contacts and outreach history stay local
+*.db
+*.db-journal
+*.sqlite
+backup/
+backups/
+test_backups/
+uploads/
+*.eml
+*.csv
+*.xlsx
+
+# Old working copies
+*.bak
+*_backup*.py
+*.pre_*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Frontend build output / dependencies
+node_modules/
+frontend-next/.next/
+frontend-next/out/
+frontend-next/next-env.d.ts
+*.tsbuildinfo
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Superseded frontends (the dashboard is frontend-next/)
+web/
+frontend/dist/

@@ -1,0 +1,318 @@
+"""API routes for outreach messaging, templates, banners and inbound leads."""
+
+import hmac
+import os
+from typing import Literal, Optional
+
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from pydantic import BaseModel, Field
+
+from . import campaigns, emailer, indiamart, inbound, messaging
+from .audiences import AUDIENCES, audience_list
+from .message_templates import banner_file, delete_banner, list_templates, get_template, reset_template, resolve_banner, save_banner, save_template
+from .storage import INBOUND_SOURCES, get_lead_by_id
+
+
+router = APIRouter(tags=["outreach"])
+
+
+def _audience_or_404(audience, allow_default=False):
+    if audience in AUDIENCES or (allow_default and audience == "default"):
+        return audience
+    raise HTTPException(status_code=404, detail="Unknown business type")
+
+
+def _lead_or_404(lead_id):
+    lead = get_lead_by_id(lead_id)
+    if lead is None:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    return lead
+
+
+# ---------------------------------------------------------------- status
+
+@router.get("/outreach/status")
+def outreach_status():
+    return {
+        "email": emailer.email_status(),
+        "indiamart": indiamart.status(),
+        "webhook": {"configured": bool(os.getenv("INBOUND_TOKEN", "").strip()), "path": "/inbound/leads"},
+        "default_banner_custom": banner_file("default") is not None,
+        "audiences": audience_list(),
+        "inbound_sources": list(INBOUND_SOURCES),
+    }
+
+
+# ------------------------------------------------------------- templates
+
+class TemplateUpdate(BaseModel):
+    email_subject: str = Field(min_length=3, max_length=200)
+    email_body: str = Field(min_length=10, max_length=8000)
+    whatsapp_body: str = Field(min_length=10, max_length=2000)
+
+
+@router.get("/outreach/templates")
+def templates():
+    return {"items": list_templates()}
+
+
+@router.get("/outreach/templates/{audience}")
+def template(audience: str):
+    return get_template(_audience_or_404(audience))
+
+
+@router.put("/outreach/templates/{audience}")
+def update_template(audience: str, body: TemplateUpdate):
+    return save_template(_audience_or_404(audience), **body.model_dump())
+
+
+@router.delete("/outreach/templates/{audience}")
+def restore_template(audience: str):
+    return reset_template(_audience_or_404(audience))
+
+
+@router.post("/outreach/templates/{audience}/banner")
+async def upload_banner(audience: str, image: UploadFile = File(...)):
+    _audience_or_404(audience, allow_default=True)
+    try:
+        save_banner(audience, await image.read())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"message": "Banner updated", "banner_url": messaging.banner_url(audience)}
+
+
+@router.delete("/outreach/templates/{audience}/banner")
+def remove_banner(audience: str):
+    delete_banner(_audience_or_404(audience, allow_default=True))
+    return {"message": "Custom banner removed"}
+
+
+@router.get("/outreach/banner/{audience}")
+def banner(audience: str):
+    path = resolve_banner(_audience_or_404(audience, allow_default=True))
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=300"})
+
+
+class PreviewRequest(BaseModel):
+    audience: str = "other"
+    body: str = Field(default="", max_length=8000)
+
+
+@router.post("/outreach/preview")
+def preview(request: PreviewRequest):
+    return {"html": messaging.preview_html(_audience_or_404(request.audience), request.body)}
+
+
+# ------------------------------------------------------------ per lead
+
+@router.get("/leads/{lead_id}/draft")
+def lead_draft(
+    lead_id: int,
+    audience: Optional[str] = Query(default=None, max_length=40),
+    sender_name: Optional[str] = Query(default=None, max_length=80),
+):
+    lead = _lead_or_404(lead_id)
+    if audience:
+        _audience_or_404(audience)
+    return messaging.draft_for_lead(lead, audience=audience, sender_name=sender_name)
+
+
+class EmailRequest(BaseModel):
+    to: str = Field(max_length=200)
+    subject: str = Field(min_length=3, max_length=200)
+    body: str = Field(min_length=10, max_length=8000)
+    audience: Optional[str] = Field(default=None, max_length=40)
+    created_by: Optional[str] = Field(default=None, max_length=80)
+
+
+@router.post("/leads/{lead_id}/email")
+def send_email(lead_id: int, request: EmailRequest):
+    _lead_or_404(lead_id)
+    try:
+        return messaging.send_lead_email(lead_id, **request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Email could not be sent: {exc}") from exc
+
+
+@router.get("/leads/{lead_id}/messages")
+def lead_messages(lead_id: int):
+    _lead_or_404(lead_id)
+    return {"items": messaging.message_history(lead_id)}
+
+
+# ------------------------------------------------------------- inbound
+
+class ManualLead(BaseModel):
+    business_name: Optional[str] = Field(default=None, max_length=200)
+    contact_name: Optional[str] = Field(default=None, max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    email: Optional[str] = Field(default=None, max_length=200)
+    city: Optional[str] = Field(default=None, max_length=100)
+    state: Optional[str] = Field(default=None, max_length=100)
+    audience: Optional[str] = Field(default=None, max_length=40)
+    source: str = Field(default="Phone call", max_length=40)
+    message: Optional[str] = Field(default=None, max_length=2000)
+    website: Optional[str] = Field(default=None, max_length=200)
+
+
+@router.post("/leads/manual", status_code=201)
+def add_manual_lead(request: ManualLead):
+    """Add an enquiry received by phone, at an exhibition, on Amazon, etc."""
+    item = {
+        "source": request.source,
+        "name": request.contact_name,
+        "company": request.business_name,
+        "phone": request.phone,
+        "email": request.email,
+        "city": request.city,
+        "state": request.state,
+        "audience": request.audience if request.audience in AUDIENCES else "",
+        "message": request.message,
+        "website": request.website,
+    }
+    try:
+        result = inbound.save_inbound(item)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return result
+
+
+@router.post("/inbound/leads", status_code=201)
+async def inbound_webhook(request: Request, token: Optional[str] = Query(default=None)):
+    """
+    Webhook for website forms, Google Ads lead forms, IndiaMART push, Zapier/Make.
+    Authenticate with ?token=, an X-Inbound-Token header or Google's google_key.
+    """
+    expected = os.getenv("INBOUND_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Set INBOUND_TOKEN in .env to accept inbound leads")
+
+    if "application/json" in request.headers.get("content-type", ""):
+        payload = await request.json()
+    else:
+        payload = dict(await request.form())
+
+    supplied = token or request.headers.get("x-inbound-token") or (payload.get("google_key") if isinstance(payload, dict) else None)
+    if not supplied or not hmac.compare_digest(str(supplied), expected):
+        raise HTTPException(status_code=401, detail="Invalid inbound token")
+
+    # Website forms: a hidden "website_url" field that bots fill in marks spam.
+    redirect_to = str(payload.pop("redirect", "") or "") if isinstance(payload, dict) else ""
+    if isinstance(payload, dict) and str(payload.pop("website_url", "") or "").strip():
+        result = {"received": 1, "created": 0, "merged": 0, "duplicates": 0, "lead_ids": [], "errors": ["spam"]}
+    else:
+        try:
+            result = inbound.ingest(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if redirect_to.startswith(("https://", "http://")):
+        return RedirectResponse(redirect_to, status_code=303)
+    return result
+
+
+@router.post("/integrations/indiamart/sync")
+def indiamart_sync():
+    return indiamart.sync()
+
+
+# ------------------------------------------------------- bulk campaigns
+
+class CampaignRequest(BaseModel):
+    filters: dict = Field(default_factory=dict)
+    channel: Literal["email", "whatsapp"] = "email"
+    skip_already_emailed: bool = True
+    created_by: Optional[str] = Field(default=None, max_length=80)
+    name: Optional[str] = Field(default=None, max_length=120)
+
+
+@router.post("/campaigns/preview")
+def campaign_preview(request: CampaignRequest):
+    """Who a bulk email would reach (and who is skipped) for the given filters."""
+    try:
+        return campaigns.preview(request.filters, request.skip_already_emailed, request.channel)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/campaigns", status_code=202)
+def start_campaign(request: CampaignRequest):
+    """Email every matching lead with its business-type template + banner."""
+    try:
+        return campaigns.create_campaign(
+            request.filters, request.skip_already_emailed, request.created_by, request.name, request.channel,
+        )
+    except campaigns.CampaignError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/campaigns")
+def recent_campaigns(limit: int = Query(default=8, ge=1, le=50)):
+    return {"items": campaigns.list_campaigns(limit)}
+
+
+@router.get("/campaigns/{campaign_id}")
+def campaign_detail(campaign_id: int):
+    campaign = campaigns.get_campaign(campaign_id)
+    if campaign is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    return campaign
+
+
+@router.post("/campaigns/{campaign_id}/cancel")
+def cancel(campaign_id: int):
+    campaign = campaigns.cancel_campaign(campaign_id)
+    if campaign is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    return campaign
+
+
+# ------------------------------------------------- Gmail sending account
+
+class GmailConnect(BaseModel):
+    username: str = Field(max_length=200)
+    password: str = Field(max_length=100)
+    from_name: Optional[str] = Field(default="Team Dhampur Green", max_length=80)
+
+
+@router.post("/outreach/email/connect")
+def connect_gmail(request: GmailConnect):
+    """Check the Gmail App Password and switch email sending to live."""
+    try:
+        return emailer.connect_gmail(request.username, request.password, request.from_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/outreach/email/disconnect")
+def disconnect_gmail():
+    return emailer.disconnect_gmail()
+
+
+class TestEmail(BaseModel):
+    to: Optional[str] = Field(default=None, max_length=200)
+
+
+@router.post("/outreach/email/test")
+def send_test_email(request: TestEmail):
+    """Send one sample email (banner included) to check how it looks in the inbox."""
+    to = (request.to or emailer.email_settings()["from_email"]).strip()
+    if not emailer.is_valid_email(to):
+        raise HTTPException(status_code=422, detail="Enter a valid email address")
+    body = (
+        "Hello,\n\nThis is a test email from the Dhampur Green lead dashboard. "
+        "Outreach emails to leads will look like this, with the banner on top.\n\n"
+        "- Sent through your Gmail account, so it also appears in Gmail's Sent folder\n"
+        "- Leads that receive an email move to Approached automatically\n\n"
+        "Regards,\nTeam Dhampur Green"
+    )
+    try:
+        result = emailer.deliver(messaging.build_lead_email(to, "Test email | Dhampur Green dashboard", body, "other"))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Test email failed: {exc}") from exc
+    return result

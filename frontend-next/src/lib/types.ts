@@ -1,0 +1,313 @@
+export type Segment = "B2B" | "B2C";
+export type Tier = "HIGH" | "MEDIUM" | "LOW";
+export type SortOrder = "fit" | "reach" | "followup" | "contacted" | "score" | "recent" | "name";
+export type Stage = "TO_APPROACH" | "APPROACHED" | "REVERTED";
+export type Outcome = "INTERESTED" | "FOLLOW_UP" | "NOT_INTERESTED" | "CONVERTED";
+export type Channel = "CALL" | "EMAIL" | "WHATSAPP" | "SOCIAL" | "VISIT" | "MEETING" | "OTHER";
+export type CampaignChannel = "email" | "whatsapp";
+export type ActivityType = "APPROACH" | "RESPONSE" | "NOTE";
+export type ReachChannel = "phone" | "whatsapp" | "email" | "decision_maker" | "website" | "social";
+
+export interface Lead {
+  id: number;
+  business_name: string | null;
+  city: string | null;
+  city_name: string;
+  state_name: string;
+  segment: Segment;
+  /** Business type used to pick the outreach template */
+  audience: string;
+  audience_label: string;
+  category: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  source_name: string | null;
+  source_url: string | null;
+  osm_id: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  score: number | null;
+  confidence: string | null;
+  buyer_fit_score: number | null;
+  buyer_fit_tier: Tier | null;
+  buyer_fit_keywords: string[];
+  buyer_fit_reasons: string[];
+  updated_at: string | null;
+  outreach_status: Stage;
+  outreach_outcome: Outcome | null;
+  contact_person: string | null;
+  designation: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
+  last_channel: Channel | null;
+  approach_count: number;
+  last_contacted_at: string | null;
+  responded_at: string | null;
+  next_follow_up: string | null;
+  reach_score: number;
+  reach_channels: ReachChannel[];
+  /** wa.me digits when the phone is a valid mobile, else "" */
+  whatsapp_number: string;
+  social_links: string[];
+  consent_status?: string;
+}
+
+export interface OutreachState {
+  lead_id: number;
+  status: Stage;
+  outcome?: Outcome | null;
+  contact_person?: string | null;
+  designation?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+  last_channel?: Channel | null;
+  approach_count: number;
+  approached_at?: string | null;
+  last_contacted_at?: string | null;
+  responded_at?: string | null;
+  next_follow_up?: string | null;
+}
+
+export interface Activity {
+  id: number;
+  lead_id: number;
+  activity_type: ActivityType;
+  channel: Channel | null;
+  outcome: Outcome | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ActivityWithLead extends Activity {
+  business_name: string | null;
+  city_name: string;
+  state_name: string;
+  category: string | null;
+}
+
+export interface FollowUp {
+  lead_id: number;
+  next_follow_up: string;
+  status: Stage;
+  outcome: Outcome | null;
+  contact_person: string | null;
+  designation: string | null;
+  business_name: string | null;
+  city_name: string;
+  state_name: string;
+  category: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+export interface PortfolioSummary {
+  total_leads: number;
+  stages: Record<Stage, number>;
+  outcomes: Record<Outcome, number>;
+  by_segment: Record<Segment, Record<Stage, number>>;
+  hot_by_stage: Record<Stage, number>;
+  hot_reachable_to_approach: number;
+  approachable_to_approach: number;
+  unreachable_leads: number;
+  response_rate: number;
+  conversion_rate: number;
+  channels: Array<{ channel: Channel; total: number }>;
+  follow_ups: FollowUp[];
+  overdue_follow_ups: number;
+  due_today: number;
+  recent_activity: ActivityWithLead[];
+  timeline: Array<{ day: string; APPROACH: number; RESPONSE: number }>;
+}
+
+export interface Paginated<T> {
+  total: number;
+  limit: number;
+  offset: number;
+  items: T[];
+}
+
+export interface SegmentStats {
+  total: number;
+  with_contact: number;
+  high_fit: number;
+  medium_fit: number;
+  with_whatsapp: number;
+}
+
+export interface FacetOption {
+  name: string;
+  total: number;
+}
+
+export interface LeadFacets {
+  segments: Record<Segment, SegmentStats>;
+  states: FacetOption[];
+  cities: Array<FacetOption & { state: string }>;
+  categories: Array<FacetOption & { segment: Segment }>;
+  audiences: Array<FacetOption & { label: string }>;
+}
+
+export interface ContactEvidence {
+  id: number;
+  contact_type: string;
+  contact_value: string;
+  status: string;
+  source_url: string | null;
+  source_type: string | null;
+  context: string | null;
+}
+
+export interface DiscoveryJob {
+  job_id: string;
+  state: string | null;
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED" | string;
+  total_locations: number;
+  processed_locations: number;
+  skipped_locations: number;
+  discovered_count: number;
+  saved_count: number;
+  evidence_count: number;
+  failed_locations: string[];
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  updated_at: string;
+}
+
+export interface DiscoveryPlan {
+  mode: "bulk" | "custom_location";
+  states?: string[];
+  state: string | null;
+  total_batches: number;
+  total_locations: number;
+  batches: Array<{ batch_index: number; locations: string[] }>;
+}
+
+/** Filters understood by /leads, /leads/facets and the export endpoints. */
+export interface LeadFilters {
+  segment?: Segment | "";
+  state?: string;
+  city_name?: string;
+  category?: string;
+  search?: string;
+  min_buyer_fit?: string;
+  tier?: Tier | "";
+  has_contact?: "true" | "";
+  stage?: Stage | "";
+  outcome?: Outcome | "";
+  /** "true" = only leads we can reach somehow */
+  reachable?: "true" | "";
+  audience?: string;
+  origin?: "inbound" | "discovered" | "";
+}
+
+export interface AudienceOption {
+  key: string;
+  label: string;
+  short: string;
+}
+
+export interface MessageTemplate {
+  audience: string;
+  label: string;
+  short: string;
+  email_subject: string;
+  email_body: string;
+  whatsapp_body: string;
+  customised: boolean;
+  updated_at: string | null;
+  has_custom_banner: boolean;
+}
+
+export interface MessageDraft {
+  lead_id: number;
+  audience: string;
+  audience_label: string;
+  email_to: string;
+  email_subject: string;
+  email_body: string;
+  whatsapp_body: string;
+  whatsapp_number: string;
+  banner_url: string;
+}
+
+export interface OutreachStatus {
+  email: { mode: "mock" | "smtp"; ready: boolean; from: string; message: string };
+  indiamart: {
+    configured: boolean;
+    sync_minutes: number;
+    last_synced_until: string | null;
+    last_result: { status: string; message: string; at: string; created?: number } | null;
+  };
+  webhook: { configured: boolean; path: string };
+  default_banner_custom: boolean;
+  audiences: AudienceOption[];
+  inbound_sources: string[];
+}
+
+export interface SentMessage {
+  id: number;
+  channel: string;
+  audience: string | null;
+  recipient: string | null;
+  subject: string | null;
+  status: "SENT" | "MOCK" | "FAILED" | string;
+  error: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ManualLeadInput {
+  business_name?: string;
+  contact_name?: string;
+  phone?: string;
+  email?: string;
+  city?: string;
+  state?: string;
+  audience?: string;
+  source: string;
+  message?: string;
+}
+
+export interface CampaignPreview {
+  channel: CampaignChannel;
+  live: boolean;
+  mode: string;
+  ready: boolean;
+  status_message: string;
+  from: string;
+  matching: number;
+  will_send: number;
+  skipped: Record<string, number>;
+  daily: { limit: number; sent_last_24h: number; remaining: number };
+  interval_seconds: number;
+  estimated_minutes: number;
+  by_audience: Array<{ audience: string; label: string; count: number; subject: string }>;
+  sample: Array<{ lead_id: number; email: string; audience: string; business_name: string; city: string }>;
+}
+
+export type CampaignStatus = "QUEUED" | "RUNNING" | "CANCELLING" | "COMPLETED" | "CANCELLED" | "FAILED" | "INTERRUPTED";
+
+export interface EmailCampaign {
+  id: number;
+  name: string;
+  channel: CampaignChannel;
+  live: boolean;
+  filters: Record<string, unknown>;
+  skip_already_emailed: boolean;
+  mode: string;
+  status: CampaignStatus;
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  message: string | null;
+  created_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
