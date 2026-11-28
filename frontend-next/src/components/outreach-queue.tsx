@@ -9,6 +9,7 @@ import type { Lead, LeadFilters, Paginated } from "@/lib/types";
 import { useToast } from "./toast";
 import { cn, ProgressBar, SegmentBadge } from "./ui";
 import { SenderHint } from "./whatsapp-share";
+import { WhatsAppBannerSend } from "./whatsapp-banner-send";
 
 export type QueueChannel = "whatsapp" | "social";
 
@@ -114,14 +115,6 @@ export function OutreachQueue({
   const banner = draft.data ? apiUrl(draft.data.banner_url) : "";
   const total = queue?.length ?? 0;
   const links = useMemo(() => (current ? socialLinks(current) : []), [current]);
-
-  const openWhatsApp = async () => {
-    if (!current?.whatsapp_number) return;
-    const copied = banner ? await copyImageToClipboard(banner) : false;
-    window.open(`https://wa.me/${current.whatsapp_number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-    setOpened(true);
-    toast(copied ? "Banner copied — press Ctrl+V in the chat, then send" : "Chat opened with the message — attach the banner manually");
-  };
 
   const openSocial = async (url: string) => {
     await copyText(text);
@@ -249,9 +242,14 @@ export function OutreachQueue({
 
             <div className="flex flex-wrap gap-2">
               {isWa ? (
-                <button type="button" className="btn-primary" onClick={() => void openWhatsApp()} disabled={!draft.data}>
-                  <MessageCircle size={15} /> Open WhatsApp &amp; copy banner
-                </button>
+                <div className="w-full">
+                  <WhatsAppBannerSend
+                    number={current.whatsapp_number}
+                    banner={banner}
+                    text={text}
+                    onOpened={() => setOpened(true)}
+                  />
+                </div>
               ) : (
                 links.map((url) => (
                   <button key={url} type="button" className="btn-primary" onClick={() => void openSocial(url)} disabled={!draft.data}>

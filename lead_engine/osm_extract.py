@@ -108,6 +108,13 @@ def log(message):
 
 # ---------------------------------------------------------------- downloads
 
+def _lead_count():
+    from .storage import get_connection
+
+    with get_connection() as con:
+        return con.execute("SELECT COUNT(*) FROM contact_recovery").fetchone()[0]
+
+
 def ensure_extract(refresh=False):
     """Return the local extract path, downloading it when missing or stale."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -468,6 +475,7 @@ def run_india_import(
         report(discovered=total, error=None)
 
         all_leads = []
+        before = _lead_count() if save else 0
         for st in scope:
             leads = by_state.get(st, [])
             if save and leads:
@@ -476,7 +484,8 @@ def run_india_import(
             hot = sum(l.buyer_fit_score >= HOT_THRESHOLD for l in leads)
             towns = len({l.city for l in leads})
             log(f"  {st}: {len(leads)} leads, {hot} hot, {towns} localities")
-            report(processed=counters["processed"] + 1, saved=counters["saved"] + (len(leads) if save else 0))
+            # "saved" = NEW leads; businesses already in the list are only refreshed.
+            report(processed=counters["processed"] + 1, saved=(_lead_count() - before) if save else 0)
 
         crawled = 0
         if save and crawl_limit:
@@ -486,13 +495,14 @@ def run_india_import(
         if save:
             refresh_size_scores()
         tiers = Counter(l.buyer_fit_tier for l in all_leads)
+        new = counters["saved"]
         summary = (
-            f"{total} leads from {len(by_state)} states/UTs and "
-            f"{len({l.city for l in all_leads})} localities; "
-            f"hot {tiers.get('HIGH', 0)}, warm {tiers.get('MEDIUM', 0)}, crawled {crawled}"
+            f"{new:,} new leads added, {max(0, total - new):,} already in your list were refreshed "
+            f"(from {len(by_state)} states, {len({l.city for l in all_leads}):,} localities); "
+            f"{crawled} hot-lead websites visited for missing phone / email"
         )
         log(f"Done in {(time.time() - started) / 60:.1f} min: {summary}")
-        report("COMPLETED", error=None)
+        report("COMPLETED", error=summary)
         return {"job_id": job_id, "total": total, "tiers": dict(tiers), "crawled": crawled,
                 "states": {st: len(v) for st, v in by_state.items()}}
 

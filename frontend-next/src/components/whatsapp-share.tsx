@@ -1,11 +1,12 @@
 "use client";
 
-import { ClipboardCopy, MessageCircle, Share2, X } from "lucide-react";
+import { ClipboardCopy, MessageCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiUrl, useDraft, useOutreachStatus, useQuickReplyStatus, useSendWhatsApp } from "@/lib/api";
-import { canShareFiles, copyImageToClipboard, copyText, shareImageWithText } from "@/lib/clipboard";
+import { copyText } from "@/lib/clipboard";
 import type { Lead } from "@/lib/types";
 import { useToast } from "./toast";
+import { WhatsAppBannerSend } from "./whatsapp-banner-send";
 
 const readAuthor = () => {
   try {
@@ -39,11 +40,9 @@ export function WhatsAppShare({
   const [audience, setAudience] = useState<string | null>(null);
   const [sender, setSender] = useState("");
   const [text, setText] = useState("");
-  const [share, setShare] = useState(false);
 
   useEffect(() => {
     setSender(readAuthor());
-    setShare(canShareFiles());
   }, []);
 
   const draft = useDraft(open ? lead.id : null, audience, sender);
@@ -65,18 +64,6 @@ export function WhatsAppShare({
   const number = draft.data?.whatsapp_number || lead.whatsapp_number;
   const banner = draft.data ? apiUrl(draft.data.banner_url) : "";
 
-  const openChat = async () => {
-    if (!number) return toast("This lead has no WhatsApp-capable mobile number", "error");
-    const copied = banner ? await copyImageToClipboard(banner) : false;
-    window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-    toast(
-      copied
-        ? "Banner copied — in the WhatsApp chat press Ctrl+V to attach it, then send"
-        : "Chat opened with your message — copying the banner is blocked here, attach it from the Templates page",
-    );
-    onOpened();
-  };
-
   const sendViaQuickReply = () => {
     if (!number) return toast("This lead has no WhatsApp-capable mobile number", "error");
     if (!window.confirm(`Send the approved WhatsApp template to +${number} from the Dhampur Green number? This uses your QuickReply balance.`)) return;
@@ -91,12 +78,6 @@ export function WhatsAppShare({
         onError: (e) => toast(e.message, "error"),
       },
     );
-  };
-
-  const shareSheet = async () => {
-    const ok = await shareImageWithText(banner, text, "Dhampur Green");
-    if (ok) onOpened();
-    else toast("Sharing is not available on this device", "error");
   };
 
   return (
@@ -144,11 +125,10 @@ export function WhatsAppShare({
           <textarea className="field h-auto min-h-32 py-2 leading-relaxed" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} />
         </label>
         <SenderHint company={status.data?.company} />
-        <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">
-          <li>Click “Copy banner &amp; open chat” — WhatsApp opens with the message typed in.</li>
-          <li>In the chat press Ctrl+V to attach the banner, then send.</li>
-          <li>Back here, log the approach in the Outreach panel (WhatsApp is pre-selected).</li>
-        </ol>
+        {draft.data && (
+          <WhatsAppBannerSend number={number} banner={banner} text={text} onOpened={onOpened} />
+        )}
+        <p className="text-xs text-muted">After sending, the approach is logged in the Outreach panel (WhatsApp is pre-selected).</p>
       </div>
 
       <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
@@ -158,19 +138,6 @@ export function WhatsAppShare({
           onClick={async () => toast((await copyText(text)) ? "Message copied" : "Could not copy", "success")}
         >
           <ClipboardCopy size={15} /> Copy message
-        </button>
-        {share && (
-          <button type="button" className="btn-ghost" onClick={() => void shareSheet()}>
-            <Share2 size={15} /> Share…
-          </button>
-        )}
-        <button
-          type="button"
-          className={quickReply.data?.ready ? "btn-ghost" : "btn-primary"}
-          onClick={() => void openChat()}
-          disabled={!draft.data || !number}
-        >
-          <MessageCircle size={15} /> Copy banner &amp; open chat
         </button>
         {quickReply.data?.ready && (
           <button type="button" className="btn-primary" onClick={sendViaQuickReply} disabled={!number || sendNow.isPending}>

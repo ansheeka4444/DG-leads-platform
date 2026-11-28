@@ -49,5 +49,11 @@ export async function shareImageWithText(url: string, text: string, title: strin
   }
 }
 
-export const canShareFiles = () =>
-  typeof navigator !== "undefined" && typeof navigator.canShare === "function" && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+export const canShareFiles = () => {
+  if (typeof navigator === "undefined" || typeof navigator.canShare !== "function" || typeof File === "undefined") return false;
+  try {
+    return navigator.canShare({ files: [new File([new Blob(["x"], { type: "image/jpeg" })], "x.jpg", { type: "image/jpeg" })] });
+  } catch {
+    return false;
+  }
+};

@@ -25,13 +25,13 @@ const KIND: Record<Kind, { title: (scope: string) => string; icon: typeof MapPin
     title: (s) => `Full India import · ${s}`,
     icon: Globe2,
     unit: "states",
-    stats: (j) => [["Businesses found", j.discovered_count], ["Saved", j.saved_count], ["Contacts proven", j.evidence_count]],
+    stats: (j) => [["Businesses checked", j.discovered_count], ["New leads added", j.saved_count], ["New contacts proven", j.evidence_count]],
   },
   hot: {
     title: (s) => `Hot-lead refresh · ${s}`,
     icon: Flame,
     unit: "states",
-    stats: (j) => [["Businesses found", j.discovered_count], ["Saved", j.saved_count], ["Contacts proven", j.evidence_count]],
+    stats: (j) => [["Businesses checked", j.discovered_count], ["New leads added", j.saved_count], ["New contacts proven", j.evidence_count]],
   },
   enrich: {
     title: () => "Finding phone & email on websites",
