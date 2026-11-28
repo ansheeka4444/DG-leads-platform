@@ -1,6 +1,6 @@
 export type Segment = "B2B" | "B2C";
 export type Tier = "HIGH" | "MEDIUM" | "LOW";
-export type SortOrder = "fit" | "reach" | "followup" | "contacted" | "score" | "recent" | "name";
+export type SortOrder = "fit" | "big" | "reach" | "followup" | "contacted" | "score" | "recent" | "name";
 export type Stage = "TO_APPROACH" | "APPROACHED" | "REVERTED";
 export type Outcome = "INTERESTED" | "FOLLOW_UP" | "NOT_INTERESTED" | "CONVERTED";
 export type Channel = "CALL" | "EMAIL" | "WHATSAPP" | "SOCIAL" | "VISIT" | "MEETING" | "OTHER";
@@ -56,6 +56,15 @@ export interface Lead {
   ingredient_user?: boolean;
   /** Sugar-based products named on the lead's own website ("dhampur" = mentions Dhampur) */
   web_signals?: string[];
+  /** Leads sharing this brand name (chain size) */
+  branch_count?: number;
+  /** 0-100: how big a buyer this is (chain, company, factory, popularity) */
+  size_score?: number;
+  size_reasons?: string[];
+  big_buyer?: boolean;
+  /** Google Maps popularity */
+  review_count?: number;
+  rating?: number | null;
 }
 
 export interface OutreachState {
@@ -209,6 +218,8 @@ export interface LeadFilters {
   origin?: "inbound" | "discovered" | "";
   /** "true" = businesses that use sugar / jaggery as an ingredient */
   ingredient_user?: "true" | "";
+  /** "true" = big buyers (chains, companies, factories, popular places) */
+  big?: "true" | "";
 }
 
 export interface AudienceOption {
@@ -253,6 +264,8 @@ export interface OutreachStatus {
   default_banner_custom: boolean;
   audiences: AudienceOption[];
   inbound_sources: string[];
+  google_places?: { configured: boolean; max_requests: number; queries: string[] };
+  import_sources?: string[];
   /** Banner numbers WhatsApp messages are sent from */
   company?: {
     sender_name: string;

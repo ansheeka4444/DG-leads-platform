@@ -7,7 +7,8 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from lead_engine.export import export_leads_csv, export_leads_excel
 
-from fastapi import FastAPI, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import FastAPI, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -28,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import osm_extract, outreach, reach_enrichment
+from lead_engine import google_places, list_import, osm_extract, outreach, reach_enrichment
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -108,7 +109,7 @@ def execute_discovery_job(
 
 Segment = Literal["B2B", "B2C"]
 Tier = Literal["HIGH", "MEDIUM", "LOW"]
-SortOrder = Literal["score", "fit", "reach", "contacted", "followup", "recent", "name"]
+SortOrder = Literal["score", "fit", "big", "reach", "contacted", "followup", "recent", "name"]
 Stage = Literal["TO_APPROACH", "APPROACHED", "REVERTED"]
 Outcome = Literal["INTERESTED", "FOLLOW_UP", "NOT_INTERESTED", "CONVERTED"]
 Channel = Literal["CALL", "EMAIL", "WHATSAPP", "SOCIAL", "VISIT", "MEETING", "OTHER"]
@@ -132,6 +133,9 @@ def lead_filters(
     ingredient_user: Optional[bool] = Query(
         default=None, description="true = makes products with sugar / jaggery (uses Dhampur Green as an ingredient)"
     ),
+    big: Optional[bool] = Query(
+        default=None, description="true = big buyers: relevant chains, registered companies, factories, popular places"
+    ),
 ):
     """Optional segment / location / search filters shared by lead endpoints."""
     filters = {
@@ -148,6 +152,7 @@ def lead_filters(
         "audience": (audience or "").strip() or None,
         "origin": origin,
         "ingredient_user": ingredient_user,
+        "big": big,
     }
     return {key: value for key, value in filters.items() if value is not None}
 
@@ -451,6 +456,71 @@ def start_web_signals(request: WebSignalsRequest, background_tasks: BackgroundTa
     )
     background_tasks.add_task(execute_web_signals, job_id, request.limit, request.workers)
     return {"message": "Website scan accepted", "job_id": job_id, "limit": request.limit}
+
+
+class GoogleDiscoveryRequest(BaseModel):
+    state: Optional[str] = None
+    city: Optional[str] = Field(default=None, max_length=200)
+    queries: Optional[list[str]] = None
+    max_requests: int = Field(default=100, ge=1, le=2000)
+    pages: int = Field(default=1, ge=1, le=3)
+
+
+def execute_google_discovery(job_id, request: GoogleDiscoveryRequest):
+    try:
+        google_places.run_google_discovery(
+            state=request.state, city=request.city, queries=request.queries,
+            max_requests=request.max_requests, max_pages=request.pages, job_id=job_id,
+        )
+    except Exception:
+        pass  # run_google_discovery already marked the job FAILED
+
+
+@app.get("/integrations/google/status")
+def google_status():
+    return google_places.status()
+
+
+@app.post("/discovery/google", status_code=202)
+def start_google_discovery(request: GoogleDiscoveryRequest, background_tasks: BackgroundTasks):
+    """Find businesses on Google Maps (official Places API; needs GOOGLE_PLACES_API_KEY)."""
+    if not google_places.api_key():
+        raise HTTPException(
+            status_code=400,
+            detail="Google Maps is not connected: add GOOGLE_PLACES_API_KEY to the .env file and restart",
+        )
+    if request.state:
+        state = next((s for s in get_states() if s.lower() == request.state.strip().lower()), None)
+        if state is None:
+            raise HTTPException(status_code=400, detail="Invalid state or UT")
+        request.state = state
+    if any(
+        job["status"] in ("PENDING", "RUNNING") and (job["state"] or "").startswith("GOOGLE")
+        for job in list_discovery_jobs(20)
+    ):
+        raise HTTPException(status_code=409, detail="A Google Maps search is already running")
+    init_storage()
+    label = request.city or request.state or "ALL INDIA"
+    job_id = create_discovery_job(
+        state=f"GOOGLE MAPS: {label}", batch_size=request.max_requests, batch_index=1,
+        total_locations=request.max_requests,
+    )
+    background_tasks.add_task(execute_google_discovery, job_id, request)
+    return {"message": "Google Maps search accepted", "job_id": job_id, "scope": label}
+
+
+@app.post("/leads/import", status_code=201)
+async def import_lead_list(
+    file: UploadFile = File(...),
+    source: str = Form(default="Other"),
+    created_by: Optional[str] = Form(default=None),
+):
+    """Import a CSV / Excel lead list (IndiaMART, JustDial, trade-fair, registry exports)."""
+    data = await file.read()
+    try:
+        return await run_in_threadpool(list_import.import_file, data, file.filename, source, created_by)
+    except list_import.ImportError_ as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/discovery/jobs")

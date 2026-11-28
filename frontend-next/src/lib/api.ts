@@ -155,6 +155,44 @@ export function useStartHotDiscovery() {
   });
 }
 
+export function useStartGoogleDiscovery() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { state: string | null; city: string | null; max_requests: number; pages: number }) =>
+      postJSON<{ job_id: string; scope: string }>("/discovery/google", body),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
+export interface ImportResult {
+  rows: number;
+  new: number;
+  merged: number;
+  skipped: number;
+  hot: number;
+  ingredient_users: number;
+  columns: string[];
+}
+
+export function useImportList() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, source, createdBy }: { file: File; source: string; createdBy?: string }) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("source", source);
+      if (createdBy) form.append("created_by", createdBy);
+      const r = await fetch(`${API_BASE}/leads/import`, { method: "POST", body: form });
+      if (!r.ok) throw new ApiError(((await r.json().catch(() => ({}))) as { detail?: string }).detail ?? "Import failed", r.status);
+      return (await r.json()) as ImportResult;
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["facets"] });
+    },
+  });
+}
+
 export function useStartWebSignals() {
   const client = useQueryClient();
   return useMutation({

@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Share2, ShieldCheck, Sparkles, Wheat, X } from "lucide-react";
+import { Crown, ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Share2, ShieldCheck, Sparkles, Star, Wheat, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLead } from "@/lib/api";
 import { humanize, safeHttpUrl, SEGMENT_META } from "@/lib/format";
@@ -209,6 +209,32 @@ export function LeadDrawer({
                   </div>
                 )}
               </section>
+
+              {((lead.size_reasons ?? []).length > 0 || (lead.review_count ?? 0) > 0) && (
+                <section className="rounded-2xl border border-border p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="flex items-center gap-2 font-display text-sm font-bold">
+                      <Crown size={15} className="text-hot" /> Buyer size
+                    </h3>
+                    <span className="text-xs font-bold text-muted">
+                      {lead.size_score ?? 0}/100{lead.big_buyer ? " · Big buyer" : ""}
+                    </span>
+                  </div>
+                  {(lead.review_count ?? 0) > 0 && (
+                    <p className="mt-2 flex items-center gap-1 text-xs text-muted">
+                      <Star size={12} className="text-hot" /> {lead.rating ?? "-"} on Google Maps · {lead.review_count?.toLocaleString("en-IN")} reviews
+                    </p>
+                  )}
+                  <ul className="mt-2 space-y-1 text-sm text-muted">
+                    {(lead.size_reasons ?? []).map((reason) => (
+                      <li key={reason} className="flex gap-2">
+                        <span className="mt-2 size-1.5 shrink-0 rounded-full bg-hot" />
+                        {reason}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               <SocialSection lead={lead} />
 

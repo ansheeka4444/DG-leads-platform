@@ -12,6 +12,7 @@ import {
   useStates,
 } from "@/lib/api";
 import { InboundSources } from "@/components/inbound-sources";
+import { GoogleMapsCard, ImportListCard } from "@/components/lead-sources";
 import { JobCard } from "@/components/job-card";
 import { useToast } from "@/components/toast";
 import { EmptyState, PageHeader } from "@/components/ui";
@@ -160,6 +161,10 @@ export default function DiscoveryPage() {
               </button>
             </div>
           </section>
+
+          <GoogleMapsCard states={stateList} busy={Boolean(running)} />
+
+          <ImportListCard />
 
           <InboundSources />
 

@@ -40,6 +40,7 @@ GENERIC_WORDS = {
     "bazar", "s", "co", "op", "shoppe", "corner", "cool", "drinks", "bar", "store",
     "medical", "fruits", "fruit", "bakes", "mithai", "bhandar", "kitchen", "express",
     "bangalore", "bombay", "delhi", "madras", "kerala", "punjabi", "hyderabad", "kolkata",
+    "small", "stationary", "stationery", "xerox", "medicals",
 }
 
 # A brand made of one of these alone is shared by many unrelated shops

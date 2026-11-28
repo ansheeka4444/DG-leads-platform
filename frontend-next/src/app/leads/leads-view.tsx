@@ -22,6 +22,7 @@ import {
   Store,
   Building2,
   Wheat,
+  Crown,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -49,6 +50,7 @@ const DEFAULTS = {
   audience: "",
   origin: "",
   ingredient: "",
+  big: "",
   act: "",
   stage: "",
   outcome: "",
@@ -216,6 +218,12 @@ function SourceBadge({ lead }: { lead: Lead }) {
   const usesDhampur = lead.web_signals?.includes("dhampur");
   return (
     <>
+      {lead.big_buyer && (
+        <span title={(lead.size_reasons ?? []).join(" · ")} className="inline-flex items-center gap-0.5 rounded-md bg-hot px-1.5 py-0.5 text-[10.5px] font-bold text-white">
+          <Crown size={10} />
+          {(lead.branch_count ?? 1) >= 2 ? `Chain · ${lead.branch_count}` : "Big buyer"}
+        </span>
+      )}
       {lead.source_name && lead.source_name !== "OpenStreetMap" && (
         <span className="rounded-md bg-hot-soft px-1.5 py-0.5 text-[10.5px] font-bold text-hot">{lead.source_name}</span>
       )}
@@ -366,10 +374,11 @@ export function LeadsView() {
       audience: state.audience,
       origin: state.origin === "inbound" ? "inbound" : "",
       ingredient_user: state.ingredient === "1" ? "true" : "",
+      big: state.big === "1" ? "true" : "",
       stage: state.stage as Stage | "",
       outcome: state.outcome as Outcome | "",
     }),
-    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient],
+    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big],
   );
 
   const leads = useLeads(filters, page, pageSize, state.sort as SortOrder);
@@ -417,6 +426,7 @@ export function LeadsView() {
   if (state.audience) chips.push(["audience", audienceOptions.find((a) => a.name === state.audience)?.label ?? humanize(state.audience)]);
   if (state.origin) chips.push(["origin", "Inbound enquiries"]);
   if (state.ingredient) chips.push(["ingredient", "Ingredient users"]);
+  if (state.big) chips.push(["big", "Big buyers"]);
   if (state.contact) chips.push(["contact", "Has phone/email"]);
   if (state.stage) chips.push(["stage", STAGE_META[state.stage as Stage]?.label ?? state.stage]);
   if (state.outcome) chips.push(["outcome", OUTCOME_META[state.outcome as Outcome]?.label ?? state.outcome]);
@@ -518,6 +528,7 @@ export function LeadsView() {
 
             <select aria-label="Sort" className="field" value={state.sort} onChange={(e) => update({ sort: e.target.value })}>
               <option value="fit">Sort: Hottest</option>
+              <option value="big">Sort: Biggest buyers</option>
               <option value="reach">Sort: Reachable</option>
               <option value="followup">Sort: Follow-up due</option>
               <option value="contacted">Sort: Last contacted</option>
@@ -577,6 +588,16 @@ export function LeadsView() {
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold transition hover:border-fg/40 data-[on=true]:border-brand data-[on=true]:bg-brand data-[on=true]:text-white"
             >
               <Wheat size={13} /> Ingredient users
+            </button>
+            <button
+              type="button"
+              aria-pressed={state.big === "1"}
+              data-on={state.big === "1"}
+              onClick={() => update({ big: state.big === "1" ? "" : "1", sort: state.big === "1" ? state.sort : "big" })}
+              title="Relevant chains with many branches, registered companies, factories and very popular places"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold transition hover:border-fg/40 data-[on=true]:border-hot data-[on=true]:bg-hot data-[on=true]:text-white"
+            >
+              <Crown size={13} /> Big buyers
             </button>
             <button
               type="button"
