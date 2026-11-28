@@ -80,9 +80,11 @@ LEAD_TAGS = {
         "beverages", "ice_cream", "supermarket", "food", "spices", "deli",
         "convenience", "general", "department_store", "variety_store",
         "health_food", "organic",
+        # Ingredient users / sweetener resellers.
+        "tea", "coffee", "frozen_food",
     },
-    "craft": {"confectionery", "bakery", "caterer"},
-    "industrial": {"food", "beverages", "sugar"},
+    "craft": {"confectionery", "bakery", "caterer", "brewery", "distillery", "winery"},
+    "industrial": {"food", "beverages", "sugar", "brewery", "distillery"},
     "amenity": {"ice_cream"},
 }
 HORECA_TAGS = {

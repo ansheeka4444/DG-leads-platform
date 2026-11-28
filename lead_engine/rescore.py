@@ -1,51 +1,50 @@
 """
 Re-apply the current buyer-fit model to every stored lead (no network).
 
+Uses everything stored for a lead: name, category, notes, website domain,
+email, social handles and the products named on its website. Inbound
+enquiries keep their HIGH buyer-fit (only the ingredient flag is updated).
+
     python -m lead_engine.rescore            # update the database
     python -m lead_engine.rescore --dry-run  # only show the tier changes
 """
 
 import argparse
-import json
 from collections import Counter
-from types import SimpleNamespace
 
-from .scoring import qualify_buyer
-from .storage import get_connection, init_storage
+from .storage import REFRESH_COLUMNS, REFRESH_SQL, get_connection, init_storage, refresh_buyer_fit
 
 
 def rescore_all(dry_run=False):
     init_storage()
     before, after = Counter(), Counter()
+    ingredient_users = 0
 
     with get_connection() as con:
         rows = con.execute(
-            "SELECT id, business_name, category, notes, phone, email, website, "
-            "buyer_fit_tier FROM contact_recovery"
+            f"SELECT {REFRESH_COLUMNS}, buyer_fit_tier FROM contact_recovery"
         ).fetchall()
 
         updates = []
         for row in rows:
-            fit = qualify_buyer(SimpleNamespace(**dict(row)))
-            before[(row["buyer_fit_tier"] or "LOW").upper()] += 1
-            after[fit["buyer_fit_tier"]] += 1
-            updates.append((
-                fit["buyer_fit_score"],
-                fit["buyer_fit_tier"],
-                json.dumps(fit["matched_keywords"], ensure_ascii=False),
-                json.dumps(fit["reasons"], ensure_ascii=False),
-                row["id"],
-            ))
+            params = refresh_buyer_fit(None, row)
+            old_tier = (row["buyer_fit_tier"] or "LOW").upper()
+            inbound = bool(params[3])
+            before[old_tier] += 1
+            after[old_tier if inbound else params[6]] += 1
+            ingredient_users += params[2]
+            updates.append(params)
 
         if not dry_run:
-            con.executemany(
-                "UPDATE contact_recovery SET buyer_fit_score = ?, buyer_fit_tier = ?, "
-                "buyer_fit_keywords = ?, buyer_fit_reasons = ? WHERE id = ?",
-                updates,
-            )
+            con.executemany(REFRESH_SQL, updates)
             con.commit()
 
-    return {"total": len(rows), "before": dict(before), "after": dict(after)}
+    return {
+        "total": len(rows),
+        "before": dict(before),
+        "after": dict(after),
+        "ingredient_users": ingredient_users,
+    }
 
 
 def main():
@@ -56,6 +55,7 @@ def main():
     print(f"Leads: {result['total']}")
     for tier in ("HIGH", "MEDIUM", "LOW"):
         print(f"  {tier:<6} {result['before'].get(tier, 0):>6} -> {result['after'].get(tier, 0):>6}")
+    print(f"  Ingredient users (make products with sugar / jaggery): {result['ingredient_users']}")
     print("(dry run, nothing written)" if args.dry_run else "Database updated.")
 
 

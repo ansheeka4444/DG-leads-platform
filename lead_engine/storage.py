@@ -2,9 +2,11 @@
 import json
 import sqlite3
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from .config import DB_PATH
 from .audiences import audience_label
+from .scoring import as_list, qualify_buyer
 from .segments import annotate, register_sql_functions, whatsapp_number
 
 
@@ -227,6 +229,14 @@ def init_storage():
             "buyer_fit_tier": "TEXT DEFAULT 'LOW'",
             "buyer_fit_keywords": "TEXT DEFAULT '[]'",
             "buyer_fit_reasons": "TEXT DEFAULT '[]'",
+            # Products named on the lead's own website (and Dhampur mentions).
+            "web_signals": "TEXT DEFAULT '[]'",
+            # 1 = makes products with sugar / jaggery (ingredient buyer).
+            "ingredient_user": "INTEGER DEFAULT 0",
+            # WhatsApp number published by the business (wa.me link on its site).
+            "whatsapp": "TEXT DEFAULT ''",
+            # When the website was last read for product signals.
+            "web_checked_at": "TEXT",
         }
 
         for column, definition in buyer_fit_migrations.items():
@@ -260,6 +270,12 @@ def init_storage():
             CREATE INDEX IF NOT EXISTS
             idx_contact_recovery_osm
             ON contact_recovery(osm_id)
+        """)
+
+        con.execute("""
+            CREATE INDEX IF NOT EXISTS
+            idx_contact_recovery_ingredient
+            ON contact_recovery(ingredient_user, buyer_fit_score)
         """)
 
         con.execute("""
@@ -482,13 +498,66 @@ def _upsert_values(con, values, social_links, now):
     return row["id"]
 
 
+REFRESH_COLUMNS = (
+    "id, business_name, category, notes, phone, email, website, source_name, "
+    "social_links, web_signals, whatsapp"
+)
+
+
+def refresh_buyer_fit(con, row, web_signals=None, whatsapp=""):
+    """Re-score one stored lead from its merged row (all signals collected so
+    far). Inbound enquiries keep their HIGH buyer-fit; only flags change.
+    Returns the UPDATE parameters, or runs the update when ``con`` is given."""
+    signals = as_list(row["web_signals"])
+    for signal in web_signals or []:
+        if signal not in signals:
+            signals.append(signal)
+    whatsapp = (row["whatsapp"] or "") or (whatsapp or "")
+    fit = qualify_buyer(SimpleNamespace(**{**dict(row), "web_signals": signals}))
+    inbound = (row["source_name"] or "") in INBOUND_SOURCES
+    params = (
+        json.dumps(signals, ensure_ascii=False),
+        whatsapp,
+        int(fit["ingredient_user"]),
+        int(inbound), fit["buyer_fit_score"],
+        int(inbound), fit["buyer_fit_tier"],
+        int(inbound), json.dumps(fit["matched_keywords"], ensure_ascii=False),
+        int(inbound), json.dumps(fit["reasons"], ensure_ascii=False),
+        row["id"],
+    )
+    if con is not None:
+        con.execute(REFRESH_SQL, params)
+    return params
+
+
+REFRESH_SQL = """
+    UPDATE contact_recovery SET
+        web_signals = ?, whatsapp = ?, ingredient_user = ?,
+        buyer_fit_score = CASE WHEN ? THEN buyer_fit_score ELSE ? END,
+        buyer_fit_tier = CASE WHEN ? THEN buyer_fit_tier ELSE ? END,
+        buyer_fit_keywords = CASE WHEN ? THEN buyer_fit_keywords ELSE ? END,
+        buyer_fit_reasons = CASE WHEN ? THEN buyer_fit_reasons ELSE ? END
+    WHERE id = ?
+"""
+
+
+def _refresh_after_upsert(con, lead_id, values):
+    row = con.execute(
+        f"SELECT {REFRESH_COLUMNS} FROM contact_recovery WHERE id = ?", (lead_id,)
+    ).fetchone()
+    if row is not None:
+        refresh_buyer_fit(con, row, values.get("web_signals"), values.get("whatsapp"))
+
+
 def upsert_lead(lead, social_links=None):
     now = datetime.now(timezone.utc).isoformat()
 
     with get_connection() as con:
         con.execute(CREATE_TABLE)
         con.execute("BEGIN IMMEDIATE")
-        lead_id = _upsert_values(con, lead.to_dict(), social_links, now)
+        values = lead.to_dict()
+        lead_id = _upsert_values(con, values, social_links, now)
+        _refresh_after_upsert(con, lead_id, values)
         con.commit()
         return lead_id
 
@@ -507,7 +576,10 @@ def bulk_upsert_leads(leads, batch_size=1000):
             con.execute("BEGIN IMMEDIATE")
             for lead in leads[start:start + batch_size]:
                 # Optional per-lead social profile URLs (set by the OSM import).
-                ids.append(_upsert_values(con, lead.to_dict(), getattr(lead, "social_links", None), now))
+                values = lead.to_dict()
+                lead_id = _upsert_values(con, values, getattr(lead, "social_links", None), now)
+                _refresh_after_upsert(con, lead_id, values)
+                ids.append(lead_id)
             con.commit()
 
     return ids
@@ -577,7 +649,8 @@ def _build_filters(
     city=None, category=None, min_score=None,
     segment=None, state=None, city_name=None,
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
-    stage=None, outcome=None, reachable=None, audience=None, origin=None, prefix="",
+    stage=None, outcome=None, reachable=None, audience=None, origin=None,
+    ingredient_user=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
@@ -608,6 +681,10 @@ def _build_filters(
             f"(COALESCE({prefix}phone, '') <> '' OR COALESCE({prefix}email, '') <> '')"
         )
         clauses.append(contact if has_contact else f"NOT {contact}")
+
+    if ingredient_user is not None:
+        clauses.append(f"COALESCE({prefix}ingredient_user, 0) = ?")
+        params.append(1 if ingredient_user else 0)
 
     if audience:
         clauses.append(f"lead_audience({prefix}category, {prefix}business_name) = ?")
@@ -669,13 +746,18 @@ def _build_filters(
 
 def _decode_lead(row):
     item = dict(row)
-    for field in ("contact_source_urls", "social_links", "buyer_fit_keywords", "buyer_fit_reasons"):
+    for field in ("contact_source_urls", "social_links", "buyer_fit_keywords", "buyer_fit_reasons", "web_signals"):
         try:
             item[field] = json.loads(item[field] or "[]")
         except (TypeError, ValueError):
             item[field] = []
+    item["ingredient_user"] = bool(item.get("ingredient_user"))
     if "reach_score" in item:
-        item["whatsapp_number"] = whatsapp_number(item.get("contact_phone")) or whatsapp_number(item.get("phone"))
+        item["whatsapp_number"] = (
+            whatsapp_number(item.get("contact_phone"))
+            or whatsapp_number(item.get("whatsapp"))
+            or whatsapp_number(item.get("phone"))
+        )
         item["reach_channels"] = [
             name for name, present in (
                 ("phone", item.get("phone") or item.get("contact_phone")),
@@ -692,7 +774,8 @@ def _decode_lead(row):
 # Reachability (0-100): how many ways we can reach a decision maker.
 REACH_SQL = """(
     CASE WHEN COALESCE(l.phone, '') <> '' OR COALESCE(o.contact_phone, '') <> '' THEN 25 ELSE 0 END
-  + CASE WHEN lead_is_mobile(l.phone) = 1 OR lead_is_mobile(o.contact_phone) = 1 THEN 10 ELSE 0 END
+  + CASE WHEN lead_is_mobile(l.phone) = 1 OR lead_is_mobile(o.contact_phone) = 1
+              OR COALESCE(l.whatsapp, '') <> '' THEN 10 ELSE 0 END
   + CASE WHEN COALESCE(l.email, '') <> '' OR COALESCE(o.contact_email, '') <> '' THEN 25 ELSE 0 END
   + CASE WHEN COALESCE(o.contact_person, '') <> '' THEN 15 ELSE 0 END
   + CASE
@@ -799,7 +882,9 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
                             THEN 1 ELSE 0 END) AS high_fit,
                    SUM(CASE WHEN UPPER(COALESCE(buyer_fit_tier,'')) = 'MEDIUM'
                             THEN 1 ELSE 0 END) AS medium_fit,
-                   SUM(lead_is_mobile(phone)) AS with_whatsapp
+                   SUM(CASE WHEN lead_is_mobile(phone) = 1 OR COALESCE(whatsapp, '') <> ''
+                            THEN 1 ELSE 0 END) AS with_whatsapp,
+                   SUM(COALESCE(ingredient_user, 0)) AS ingredient_users
             FROM contact_recovery WHERE 1=1 {where}
             GROUP BY segment
             """,
@@ -845,7 +930,8 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
         )
 
     segments = {
-        name: {"total": 0, "with_contact": 0, "high_fit": 0, "medium_fit": 0, "with_whatsapp": 0}
+        name: {"total": 0, "with_contact": 0, "high_fit": 0, "medium_fit": 0, "with_whatsapp": 0,
+               "ingredient_users": 0}
         for name in ("B2B", "B2C")
     }
     for row in segment_rows:
@@ -855,6 +941,7 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
             "high_fit": row["high_fit"] or 0,
             "medium_fit": row["medium_fit"] or 0,
             "with_whatsapp": row["with_whatsapp"] or 0,
+            "ingredient_users": row["ingredient_users"] or 0,
         }
 
     return {

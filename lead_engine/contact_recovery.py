@@ -6,6 +6,7 @@ import phonenumbers
 
 from bs4 import BeautifulSoup
 from .contact_extractor import extract_contacts
+from .scoring import find_web_signals
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
@@ -46,6 +47,8 @@ def empty_result(status):
         "contacts": [],
         "addresses": [],
         "social_links": [],
+        "whatsapp": [],
+        "web_signals": [],
         "pages_crawled": [],
         "status": status
     }
@@ -443,6 +446,8 @@ def crawl_website(website):
     crawled_pages = []
     addresses = set()
     social_links = set()
+    whatsapp = set()
+    page_texts = []
 
     try:
         first_response = requests.get(
@@ -510,9 +515,11 @@ def crawl_website(website):
 
             addresses.update(metadata.get("addresses", []))
             social_links.update(metadata.get("social_links", []))
+            whatsapp.update(metadata.get("whatsapp", []))
 
             # 1. Extract visible HTML contacts
             text = soup.get_text(" ", strip=True)
+            page_texts.append(text[:20000])
 
             html_records = extract_contacts_from_text(
                 text,
@@ -584,6 +591,9 @@ def crawl_website(website):
         "contacts": contacts,
         "addresses": sorted(addresses),
         "social_links": sorted(social_links),
+        "whatsapp": sorted(whatsapp),
+        # Sugar-based products (and Dhampur mentions) named on the website.
+        "web_signals": find_web_signals(" ".join(page_texts)),
         "pages_crawled": crawled_pages,
         "status": (
             "SUCCESS" if crawled_pages

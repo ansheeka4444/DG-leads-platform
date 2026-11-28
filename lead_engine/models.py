@@ -24,6 +24,10 @@ class Lead:
     buyer_fit_tier: str = "LOW"
     buyer_fit_keywords: list[str] = field(default_factory=list)
     buyer_fit_reasons: list[str] = field(default_factory=list)
+    # Sugar-based products named on the business's own website.
+    web_signals: list[str] = field(default_factory=list)
+    # WhatsApp number the business publishes (wa.me link on its website).
+    whatsapp: str = ""
 
     def to_dict(self):
         return self.__dict__.copy()

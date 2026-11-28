@@ -34,6 +34,8 @@ AUDIENCES = {
         "keywords": [
             "sweets", "sweet", "mithai", "mishthan", "misthan", "mishtan", "halwai",
             "confectionery", "confectioners", "confectioner", "chocolate", "chocolates",
+            "chikki", "gajak", "petha", "rewari", "revdi", "laddu", "laddoo", "toffee",
+            "toffees", "candy", "candies",
         ],
     },
     "caterers": {
@@ -46,7 +48,10 @@ AUDIENCES = {
         "label": "Dairy, Ice-cream & Beverages",
         "short": "Dairy & Beverages",
         "categories": {"dairy", "ice_cream", "beverages", "tea", "coffee"},
-        "keywords": ["dairy", "ice cream", "icecream", "kulfi", "juice", "juices", "beverages", "milk", "shakes"],
+        "keywords": [
+            "dairy", "ice cream", "icecream", "kulfi", "juice", "juices", "beverages", "milk", "shakes",
+            "lassi", "milkshake", "milkshakes", "gelato", "sharbat", "soft drinks", "cold drinks",
+        ],
     },
     "manufacturers": {
         "label": "Food Manufacturers & Processors",
@@ -54,8 +59,14 @@ AUDIENCES = {
         "categories": {
             "food_industry", "sugar_industry", "beverages_industry",
             "food_manufacturer", "food_factory", "sugar_mill",
+            "brewery", "distillery", "winery",
         },
-        "keywords": ["industries", "manufacturer", "manufacturers", "manufacturing", "processing", "food products"],
+        "keywords": [
+            "industries", "manufacturer", "manufacturers", "manufacturing", "processing", "food products",
+            "foods", "agro", "jam", "jams", "jelly", "pickle", "pickles", "achar", "sauce", "sauces",
+            "ketchup", "squash", "syrup", "syrups", "brewery", "brewing", "distillery", "chyawanprash",
+            "granola", "muesli",
+        ],
     },
     "wholesale": {
         "label": "Wholesalers & Distributors",
@@ -72,6 +83,7 @@ AUDIENCES = {
         "categories": {
             "supermarket", "convenience", "general", "department_store", "variety_store",
             "food", "deli", "spices", "organic", "health_food", "greengrocer", "kiosk", "mall",
+            "frozen_food",
         },
         "keywords": [],
     },

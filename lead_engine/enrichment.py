@@ -71,6 +71,16 @@ class EnrichmentService:
             if not lead.address and crawl["addresses"]:
                 lead.address = sorted(crawl["addresses"])[0]
 
+            # WhatsApp number the business publishes (wa.me link) and the
+            # sugar-based products its website names.
+            published_whatsapp = recovery_result.get("whatsapp") or []
+            if published_whatsapp and not getattr(lead, "whatsapp", ""):
+                lead.whatsapp = published_whatsapp[0]
+            lead.web_signals = list(recovery_result.get("web_signals") or [])
+            crawl["social_links"].update(
+                f"https://wa.me/{number}" for number in published_whatsapp
+            )
+
             lead.contact_source_urls = list(
                 set(lead.contact_source_urls)
                 | crawl["source_urls"]
@@ -82,6 +92,7 @@ class EnrichmentService:
         # Calculate lead score
         lead.score, lead.confidence = score_lead(lead, crawl)
 
+        lead.social_links = sorted(crawl["social_links"])
         buyer_fit = qualify_buyer(lead)
         lead.buyer_fit_score = buyer_fit["buyer_fit_score"]
         lead.buyer_fit_tier = buyer_fit["buyer_fit_tier"]
