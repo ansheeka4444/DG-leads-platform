@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ActivityChart } from "@/components/activity-chart";
 import { TrafficChart } from "@/components/traffic-chart";
+import { WebsiteEnquiries } from "@/components/website-enquiries";
 import { useToast } from "@/components/toast";
 import { cn, PageHeader } from "@/components/ui";
 import { useCheckReplies, useFunnel } from "@/lib/api";
@@ -183,6 +184,8 @@ export default function FunnelPage() {
               </button>
             )}
           </section>
+
+          <WebsiteEnquiries />
 
           {/* leaks */}
           <section>

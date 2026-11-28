@@ -274,6 +274,12 @@ class AutoCheck:
                     check_replies()
                 except Exception:
                     pass  # never kill the thread
+                try:
+                    from .inbox_leads import sync  # website contact-form enquiries
+
+                    sync(days=3)
+                except Exception:
+                    pass
             self._stop.wait(check_minutes() * 60)
 
     def stop(self):

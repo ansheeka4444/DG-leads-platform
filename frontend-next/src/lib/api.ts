@@ -609,3 +609,24 @@ export function useRocketReachStatus() {
     staleTime: 60_000,
   });
 }
+
+export function useWebsiteEnquiries() {
+  return useQuery({
+    queryKey: ["website-enquiries"],
+    queryFn: ({ signal }) =>
+      getJSON<{ enabled: boolean; by_kind: Record<string, number>; total: number; buyers_last_30_days: number; latest: string | null }>(
+        "/integrations/website-enquiries/status",
+        signal,
+      ),
+  });
+}
+
+export function useImportWebsiteEnquiries() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (days: number) => postJSON<{ status: string; message: string }>("/integrations/website-enquiries/import", { days }),
+    onSuccess: () => {
+      for (const key of ["website-enquiries", "funnel", "leads", "facets"]) void client.invalidateQueries({ queryKey: [key] });
+    },
+  });
+}

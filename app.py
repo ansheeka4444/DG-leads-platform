@@ -29,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics
+from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics, inbox_leads
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -587,6 +587,21 @@ async def upload_analytics_export(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=f"Could not read the file: {exc}")
     part = "Google Analytics" if result["part"] == "ga" else "Search Console"
     return {"part": result["part"], "message": f"{part} data imported"}
+
+
+@app.get("/integrations/website-enquiries/status")
+def website_enquiries_status():
+    return inbox_leads.stats()
+
+
+class EnquiryImportRequest(BaseModel):
+    days: int = Field(default=365, ge=1, le=1500)
+
+
+@app.post("/integrations/website-enquiries/import")
+def import_website_enquiries(request: EnquiryImportRequest):
+    """Import buyer enquiries from the Shopify contact-form emails (read-only)."""
+    return inbox_leads.sync(days=request.days)
 
 
 @app.get("/integrations/replies/status")
