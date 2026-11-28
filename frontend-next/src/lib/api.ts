@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  DecisionMaker,
   WebsiteReport,
   FunnelReport,
   Activity,
@@ -553,5 +554,58 @@ export function useWebsiteRefresh() {
   return useMutation({
     mutationFn: () => postJSON<{ errors: Record<string, string>; refreshed_at: string }>("/integrations/google-analytics/refresh", {}),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["website"] }),
+  });
+}
+
+export function useDecisionMakers(leadId: number | null) {
+  return useQuery({
+    queryKey: ["decision-makers", leadId],
+    queryFn: ({ signal }) => getJSON<{ items: DecisionMaker[] }>(`/leads/${leadId}/decision-makers`, signal),
+    enabled: leadId !== null,
+  });
+}
+
+export function useFindDecisionMakers() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ leadId, lookups }: { leadId: number; lookups: number }) =>
+      postJSON<{ people: DecisionMaker[]; with_contact: number }>(`/leads/${leadId}/decision-makers`, { lookups }),
+    onSuccess: (_d, v) => {
+      void client.invalidateQueries({ queryKey: ["decision-makers", v.leadId] });
+      void client.invalidateQueries({ queryKey: ["lead", v.leadId] });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
+export function useLookupDecisionMaker() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (person: DecisionMaker) =>
+      postJSON<{ email: string; grade: string; invalid_emails: number; phone: string }>(`/decision-makers/${person.id}/lookup`, {}),
+    onSuccess: (_d, person) => {
+      void client.invalidateQueries({ queryKey: ["decision-makers", person.lead_id] });
+      void client.invalidateQueries({ queryKey: ["lead", person.lead_id] });
+    },
+  });
+}
+
+export function useStartRocketReach() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (limit: number) => postJSON<{ job_id: string; limit: number }>("/discovery/rocketreach", { limit }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
+export function useRocketReachStatus() {
+  return useQuery({
+    queryKey: ["rocketreach"],
+    queryFn: ({ signal }) =>
+      getJSON<{ configured: boolean; ok?: boolean; message?: string; searches_left_hour?: number; searches_left_day?: number; lookups_remaining?: string | number }>(
+        "/integrations/rocketreach/status",
+        signal,
+      ),
+    staleTime: 60_000,
   });
 }

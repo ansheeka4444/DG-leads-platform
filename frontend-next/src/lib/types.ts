@@ -447,3 +447,19 @@ export interface WebsiteReport {
     pages: { page: string; clicks: number; impressions: number }[];
   };
 }
+
+export interface DecisionMaker {
+  id: number;
+  lead_id: number;
+  name: string | null;
+  title: string | null;
+  employer: string | null;
+  location: string | null;
+  linkedin_url: string | null;
+  rank: number;
+  email: string | null;
+  email_grade: string | null;
+  emails_invalid: number;
+  phone: string | null;
+  looked_up_at: string | null;
+}

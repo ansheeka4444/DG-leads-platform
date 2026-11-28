@@ -6,6 +6,7 @@ import { useLead } from "@/lib/api";
 import { humanize, safeHttpUrl, SEGMENT_META } from "@/lib/format";
 import type { Channel, Lead } from "@/lib/types";
 import { ComposeEmail } from "./compose-email";
+import { DecisionMakers } from "./decision-makers";
 import { OutreachPanel } from "./outreach-panel";
 import { WhatsAppShare } from "./whatsapp-share";
 import { FitMeter, ReachIndicator, SegmentBadge, StageBadge } from "./ui";
@@ -235,6 +236,8 @@ export function LeadDrawer({
                   </ul>
                 </section>
               )}
+
+              <DecisionMakers leadId={lead.id} />
 
               <SocialSection lead={lead} />
 

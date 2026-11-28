@@ -29,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, web_analytics
+from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -489,6 +489,63 @@ def funnel_analytics(days: int = Query(default=30, ge=7, le=180)):
     report = funnel.funnel_report(days)
     report["replies"] = reply_tracker.status()
     return report
+
+
+@app.get("/integrations/rocketreach/status")
+def rocketreach_status():
+    return rocketreach.status()
+
+
+@app.get("/leads/{lead_id}/decision-makers")
+def lead_decision_makers(lead_id: int):
+    return {"items": rocketreach.list_people(lead_id)}
+
+
+class FindPeopleRequest(BaseModel):
+    lookups: int = Field(default=1, ge=0, le=5)
+
+
+@app.post("/leads/{lead_id}/decision-makers")
+def find_decision_makers(lead_id: int, request: FindPeopleRequest):
+    """RocketReach: owners / purchase heads at this company (+ verified emails)."""
+    try:
+        return rocketreach.find_for_lead(lead_id, lookups=request.lookups)
+    except rocketreach.RocketReachError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/decision-makers/{person_id}/lookup")
+def lookup_decision_maker(person_id: int):
+    try:
+        return rocketreach.lookup(person_id)
+    except rocketreach.RocketReachError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+class BigBuyerPeopleRequest(BaseModel):
+    limit: int = Field(default=25, ge=1, le=200)
+
+
+def execute_rocketreach(job_id, limit):
+    try:
+        rocketreach.run_big_buyers(limit=limit, job_id=job_id)
+    except Exception:
+        pass  # run_big_buyers marked the job FAILED
+
+
+@app.post("/discovery/rocketreach", status_code=202)
+def start_rocketreach(request: BigBuyerPeopleRequest, background_tasks: BackgroundTasks):
+    """Decision makers for the top big buyers (one per chain / company)."""
+    if not rocketreach.api_key():
+        raise HTTPException(status_code=400, detail="Add ROCKETREACH_API_KEY to the .env file")
+    if any(job["status"] in ("PENDING", "RUNNING") and (job["state"] or "").startswith("ROCKETREACH")
+           for job in list_discovery_jobs(20)):
+        raise HTTPException(status_code=409, detail="A RocketReach run is already going")
+    init_storage()
+    job_id = create_discovery_job(state="ROCKETREACH: big buyers", batch_size=request.limit, batch_index=1,
+                                  total_locations=request.limit)
+    background_tasks.add_task(execute_rocketreach, job_id, request.limit)
+    return {"message": "Finding decision makers", "job_id": job_id, "limit": request.limit}
 
 
 @app.get("/analytics/website")
