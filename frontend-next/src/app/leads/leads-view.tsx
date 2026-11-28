@@ -38,6 +38,7 @@ import { LeadDrawer, type LeadAction } from "@/components/lead-drawer";
 import { useToast } from "@/components/toast";
 import { cn, EmptyState, FitMeter, PageHeader, ReachIndicator, SegmentBadge, StageBadge } from "@/components/ui";
 import { SOURCE_LABELS, SourceBanner } from "@/components/source-banner";
+import { openWhatsAppChat } from "@/components/whatsapp-banner-send";
 
 const DEFAULTS = {
   segment: "",
@@ -177,10 +178,13 @@ function ContactCell({ lead }: { lead: Lead }) {
       )}
       {lead.whatsapp_number && (
         <a
-          href={`https://wa.me/${lead.whatsapp_number}`}
-          target="_blank"
-          rel="noopener"
-          onClick={(e) => e.stopPropagation()}
+          href={`https://web.whatsapp.com/send?phone=${lead.whatsapp_number}`}
+          onClick={(e) => {
+            // Open the WhatsApp app directly (web only as a fallback).
+            e.preventDefault();
+            e.stopPropagation();
+            openWhatsAppChat(lead.whatsapp_number);
+          }}
           className="flex items-center gap-1.5 hover:text-brand"
         >
           <MessageCircle size={12} className="text-muted" />
