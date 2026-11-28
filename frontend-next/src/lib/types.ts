@@ -398,3 +398,52 @@ export interface FunnelReport {
     last_result: { status: string; message: string; at: string } | null;
   };
 }
+
+/* ---------------- website & search ---------------- */
+
+export interface SearchQueryRow {
+  query: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+  product: string;
+  branded: boolean;
+  intent: boolean;
+}
+
+export interface WebsiteReport {
+  channels: string[];
+  status: {
+    key: { client_email: string; project_id: string } | null;
+    days: number;
+    ga_connected: boolean;
+    gsc_connected: boolean;
+    errors: Record<string, string>;
+    refreshed_at: string | null;
+    measurement_id: string;
+    website: string;
+  };
+  ga: null | {
+    source: "api" | "upload";
+    updated_at: string;
+    totals: { sessions: number; users: number; key_events: number; purchases: number; revenue?: number; new_users?: number };
+    daily: InflowDay[];
+    channels: { channel: string; sessions: number; users: number; key_events: number; purchases: number }[];
+    sources: { source: string; channel: string; sessions: number; users: number; key_events: number }[];
+    ai_assistants: { assistant: string; sessions: number; users: number; key_events: number }[];
+    pages: { page: string; sessions: number; key_events: number }[];
+    cities: { city: string; region: string; users: number }[];
+  };
+  gsc: null | {
+    source: "api" | "upload";
+    updated_at: string;
+    totals: { clicks: number; impressions: number; ctr: number };
+    daily: { day: string; clicks: number; impressions: number }[];
+    products: { product: string; impressions: number; clicks: number; queries: number; top_query: string; ctr: number }[];
+    branded: { clicks: number; impressions: number };
+    queries: SearchQueryRow[];
+    intent_queries: SearchQueryRow[];
+    pages: { page: string; clicks: number; impressions: number }[];
+  };
+}

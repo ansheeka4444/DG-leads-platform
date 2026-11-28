@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+from urllib.parse import quote, quote_plus
+
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -21,6 +23,11 @@ LEAD_FIELDS = [
     "outreach_status", "outreach_outcome", "reach_score",
     "contact_person", "designation", "contact_phone", "contact_email",
     "last_contacted_at", "next_follow_up",
+    # Better / bigger leads
+    "whatsapp_number", "ingredient_user", "big_buyer", "size_score", "branch_count",
+    "review_count", "size_reasons", "web_signals",
+    # One-click finders for the sales team (open in your own logged-in browser)
+    "linkedin_people_search", "linkedin_company_search", "justdial_search", "indiamart_search",
 ]
 
 EVIDENCE_FIELDS = [
@@ -40,9 +47,25 @@ def _safe_value(value):
     return value
 
 
+def finder_links(lead):
+    """Search links to find the decision maker / listing on each platform."""
+    name = (lead.get("business_name") or "").strip()
+    city = (lead.get("city_name") or "").strip()
+    if not name:
+        return {}
+    where = f"{name} {city}".strip()
+    return {
+        "linkedin_people_search": f"https://www.linkedin.com/search/results/people/?keywords={quote_plus(where)}",
+        "linkedin_company_search": f"https://www.linkedin.com/search/results/companies/?keywords={quote_plus(name)}",
+        "justdial_search": f"https://www.justdial.com/{quote(city or 'India')}/{quote(name.replace(' ', '-'))}",
+        "indiamart_search": f"https://dir.indiamart.com/search.mp?ss={quote_plus(where)}",
+    }
+
+
 def _get_all_leads(city=None, category=None, min_score=None, **filters):
     leads = []
     offset = 0
+    filters.setdefault("sort", "priority")  # best leads at the top of the sheet
 
     while True:
         batch = storage.get_leads(
@@ -54,6 +77,8 @@ def _get_all_leads(city=None, category=None, min_score=None, **filters):
             **filters,
         )
 
+        for lead in batch:
+            lead.update(finder_links(lead))
         leads.extend(batch)
 
         if len(batch) < 500:

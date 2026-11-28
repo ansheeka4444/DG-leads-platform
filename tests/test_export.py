@@ -73,7 +73,7 @@ def test_export_leads_excel_has_two_sheets(tmp_path, monkeypatch):
     assert workbook.sheetnames == ["Leads", "Contact Evidence"]
     assert workbook["Leads"]["B2"].value == "Test Bakery"
     assert workbook["Contact Evidence"]["D2"].value == "test@example.com"
-    assert workbook["Leads"].auto_filter.ref == "A1:AJ2"
+    assert workbook["Leads"].auto_filter.ref == "A1:AV2"  # 48 columns incl. size + finder links
     assert workbook["Contact Evidence"].auto_filter.ref == "A1:J2"
 
 

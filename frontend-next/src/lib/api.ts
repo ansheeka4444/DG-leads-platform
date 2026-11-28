@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  WebsiteReport,
   FunnelReport,
   Activity,
   ActivityType,
@@ -521,5 +522,36 @@ export function useCheckReplies() {
       void client.invalidateQueries({ queryKey: ["funnel"] });
       void client.invalidateQueries({ queryKey: ["leads"] });
     },
+  });
+}
+
+export function useWebsite() {
+  return useQuery({
+    queryKey: ["website"],
+    queryFn: ({ signal }) => getJSON<WebsiteReport>("/analytics/website", signal),
+  });
+}
+
+async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  const r = await fetch(`${API_BASE}${path}`, { method: "POST", body: form });
+  if (!r.ok) throw new ApiError(((await r.json().catch(() => ({}))) as { detail?: string }).detail ?? "Upload failed", r.status);
+  return (await r.json()) as T;
+}
+
+export function useWebsiteUpload(kind: "key" | "upload") {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => uploadFile<{ message: string }>(`/integrations/google-analytics/${kind}`, file),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["website"] }),
+  });
+}
+
+export function useWebsiteRefresh() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => postJSON<{ errors: Record<string, string>; refreshed_at: string }>("/integrations/google-analytics/refresh", {}),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["website"] }),
   });
 }

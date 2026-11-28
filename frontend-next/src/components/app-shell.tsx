@@ -5,6 +5,7 @@ import {
   Compass,
   Download,
   Filter,
+  Globe2,
   Flame,
   LayoutDashboard,
   BriefcaseBusiness,
@@ -41,6 +42,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
   { href: "/portfolio/", label: "Portfolio", icon: BriefcaseBusiness, match: (p) => p.startsWith("/portfolio"), badge: "followups" },
   { href: "/funnel/", label: "Funnel & traffic", icon: Filter, match: (p) => p.startsWith("/funnel") },
+  { href: "/website/", label: "Website & search", icon: Globe2, match: (p) => p.startsWith("/website") },
   {
     href: "/leads/",
     label: "Leads",
