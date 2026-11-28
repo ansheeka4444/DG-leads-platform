@@ -125,6 +125,7 @@ export function WhatsAppShare({
           </span>
           <textarea className="field h-auto min-h-32 py-2 leading-relaxed" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} />
         </label>
+        <SenderHint company={status.data?.company} />
         <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">
           <li>Click “Copy banner &amp; open chat” — WhatsApp opens with the message typed in.</li>
           <li>In the chat press Ctrl+V to attach the banner, then send.</li>
@@ -150,5 +151,16 @@ export function WhatsAppShare({
         </button>
       </footer>
     </dialog>
+  );
+}
+
+/** wa.me opens the WhatsApp logged in on this device: it must be a banner number. */
+export function SenderHint({ company }: { company?: { company_phone: string; company_phone_2: string } }) {
+  const phones = [company?.company_phone || "+91 96508 94449", company?.company_phone_2 || "+91 98183 62962"];
+  return (
+    <p className="rounded-xl border border-brand/30 bg-brand-soft px-3 py-2 text-xs text-brand">
+      <b>Send from Dhampur Green&apos;s WhatsApp:</b> {phones.join(" or ")}. The chat opens in the WhatsApp that is logged in on
+      this computer / phone, so log WhatsApp Web or WhatsApp Desktop in with one of these numbers (scan the QR code from that phone).
+    </p>
   );
 }

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from . import campaigns, emailer, indiamart, inbound, messaging
 from .audiences import AUDIENCES, audience_list
 from .message_templates import banner_file, delete_banner, list_templates, get_template, reset_template, resolve_banner, save_banner, save_template
+from . import message_templates
 from .storage import INBOUND_SOURCES, get_lead_by_id
 
 
@@ -41,6 +42,13 @@ def outreach_status():
         "default_banner_custom": banner_file("default") is not None,
         "audiences": audience_list(),
         "inbound_sources": list(INBOUND_SOURCES),
+        # Banner numbers: WhatsApp messages should be sent from (and replies
+        # come back to) these.
+        "company": {
+            **message_templates.company_details(),
+            "whatsapp": message_templates.company_whatsapp(),
+            "whatsapp_link": message_templates.whatsapp_chat_link(),
+        },
     }
 
 

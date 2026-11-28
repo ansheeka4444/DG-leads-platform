@@ -1,6 +1,6 @@
 "use client";
 
-import { DatabaseZap, Factory, Flame, Globe2, Loader2, MapPinned, Radar, Rocket, Search, Sparkles, Zap } from "lucide-react";
+import { DatabaseZap, Factory, Flame, Globe2, Loader2, MapPinned, Radar, Rocket, Search, Sparkles, Wheat, Zap } from "lucide-react";
 import { useState } from "react";
 import {
   isJobActive,
@@ -8,6 +8,7 @@ import {
   useStartCustomDiscovery,
   useStartHotDiscovery,
   useStartIndiaImport,
+  useStartWebSignals,
   useStates,
 } from "@/lib/api";
 import { InboundSources } from "@/components/inbound-sources";
@@ -32,6 +33,8 @@ export default function DiscoveryPage() {
   const startHot = useStartHotDiscovery();
   const startCustom = useStartCustomDiscovery();
   const startImport = useStartIndiaImport();
+  const startSignals = useStartWebSignals();
+  const [signalLimit, setSignalLimit] = useState("300");
   const [scope, setScope] = useState("");
   const [force, setForce] = useState(false);
   const [location, setLocation] = useState("");
@@ -46,6 +49,15 @@ export default function DiscoveryPage() {
       { state: importScope || null, include_horeca: horeca },
       {
         onSuccess: (job) => toast(`Full import started for ${job.state === "ALL INDIA" ? "all of India" : job.state}`),
+        onError: (error) => toast(error.message, "error"),
+      },
+    );
+
+  const launchSignals = () =>
+    startSignals.mutate(
+      { limit: Number(signalLimit) },
+      {
+        onSuccess: (job) => toast(`Reading ${job.limit} lead websites for products, WhatsApp & social pages`),
         onError: (error) => toast(error.message, "error"),
       },
     );
@@ -114,6 +126,37 @@ export default function DiscoveryPage() {
               <button type="button" className="btn-primary h-11 px-5" disabled={startImport.isPending || Boolean(running)} onClick={launchImport}>
                 {startImport.isPending ? <Loader2 size={16} className="animate-spin" /> : <DatabaseZap size={16} />}
                 {running ? "A job is running" : "Import leads"}
+              </button>
+            </div>
+          </section>
+
+          <section className="card overflow-hidden">
+            <div className="border-b border-border bg-gradient-to-br from-brand-soft via-surface to-hot-soft p-5 sm:p-6">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand px-2.5 py-1 text-[11px] font-bold text-white dark:text-bg">
+                <Wheat size={12} /> Ingredient users · better leads
+              </span>
+              <h2 className="mt-3 font-display text-xl font-extrabold">Find who uses sugar &amp; jaggery as an ingredient</h2>
+              <p className="mt-1 max-w-xl text-sm text-muted">
+                Reads the websites of relevant leads (ingredient users and hot leads first) and records the sugar-based products each one
+                makes: mithai, cakes, jams, sauces, chikki, beverages and so on. It also flags any site that mentions Dhampur Green or
+                Dhampur Sugar, saves the WhatsApp number the business publishes, and saves its LinkedIn, Instagram and Facebook pages.
+                Each lead is then re-scored.
+              </p>
+            </div>
+            <div className="grid gap-4 p-5 sm:grid-cols-[1fr_auto] sm:items-end sm:p-6">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold text-muted">Websites to read</span>
+                <select className="field" value={signalLimit} onChange={(e) => setSignalLimit(e.target.value)}>
+                  {["100", "300", "1000", "3000"].map((n) => (
+                    <option key={n} value={n}>
+                      {n} websites{n === "300" ? " · about 15 minutes" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="btn-primary h-11 px-5" disabled={startSignals.isPending || Boolean(running)} onClick={launchSignals}>
+                {startSignals.isPending ? <Loader2 size={16} className="animate-spin" /> : <Wheat size={16} />}
+                {running ? "A job is running" : "Scan websites"}
               </button>
             </div>
           </section>

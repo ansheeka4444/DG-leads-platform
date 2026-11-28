@@ -500,13 +500,18 @@ def _upsert_values(con, values, social_links, now):
 
 REFRESH_COLUMNS = (
     "id, business_name, category, notes, phone, email, website, source_name, "
-    "social_links, web_signals, whatsapp"
+    "social_links, web_signals, whatsapp, buyer_fit_score"
 )
 
 
-def refresh_buyer_fit(con, row, web_signals=None, whatsapp=""):
+def refresh_buyer_fit(con, row, web_signals=None, whatsapp="", on_save=False):
     """Re-score one stored lead from its merged row (all signals collected so
     far). Inbound enquiries keep their HIGH buyer-fit; only flags change.
+
+    ``on_save``: callers score a lead before saving it, so its buyer-fit is
+    only recomputed when website product signals (which callers don't have)
+    exist, and a higher stored buyer-fit wins (like the OSM merge). The
+    rescore command (``on_save=False``) recomputes everything.
     Returns the UPDATE parameters, or runs the update when ``con`` is given."""
     signals = as_list(row["web_signals"])
     for signal in web_signals or []:
@@ -514,15 +519,17 @@ def refresh_buyer_fit(con, row, web_signals=None, whatsapp=""):
             signals.append(signal)
     whatsapp = (row["whatsapp"] or "") or (whatsapp or "")
     fit = qualify_buyer(SimpleNamespace(**{**dict(row), "web_signals": signals}))
-    inbound = (row["source_name"] or "") in INBOUND_SOURCES
+    keep = (row["source_name"] or "") in INBOUND_SOURCES or (
+        on_save and (not signals or (row["buyer_fit_score"] or 0) > fit["buyer_fit_score"])
+    )
     params = (
         json.dumps(signals, ensure_ascii=False),
         whatsapp,
         int(fit["ingredient_user"]),
-        int(inbound), fit["buyer_fit_score"],
-        int(inbound), fit["buyer_fit_tier"],
-        int(inbound), json.dumps(fit["matched_keywords"], ensure_ascii=False),
-        int(inbound), json.dumps(fit["reasons"], ensure_ascii=False),
+        int(keep), fit["buyer_fit_score"],
+        int(keep), fit["buyer_fit_tier"],
+        int(keep), json.dumps(fit["matched_keywords"], ensure_ascii=False),
+        int(keep), json.dumps(fit["reasons"], ensure_ascii=False),
         row["id"],
     )
     if con is not None:
@@ -546,7 +553,7 @@ def _refresh_after_upsert(con, lead_id, values):
         f"SELECT {REFRESH_COLUMNS} FROM contact_recovery WHERE id = ?", (lead_id,)
     ).fetchone()
     if row is not None:
-        refresh_buyer_fit(con, row, values.get("web_signals"), values.get("whatsapp"))
+        refresh_buyer_fit(con, row, values.get("web_signals"), values.get("whatsapp"), on_save=True)
 
 
 def upsert_lead(lead, social_links=None):

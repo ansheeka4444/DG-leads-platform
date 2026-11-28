@@ -186,6 +186,15 @@ UNRELATED_KEYWORDS = [
 ]
 
 
+# Always excluded, even with a food word in the name: liquor retail outlets
+# (OSM tags them shop=beverages) sell sealed bottles and buy no sugar.
+NON_BUYER_KEYWORDS = [
+    "beverages corporation", "bevco", "liquor", "liquors", "wine shop", "wine shops",
+    "wines", "english wine", "beer shop", "beer parlour", "toddy shop", "consumerfed",
+    "foreign liquor", "imfl", "country liquor", "theka",
+]
+
+
 def _pattern(keywords):
     alternatives = sorted((re.escape(k) for k in keywords), key=len, reverse=True)
     return re.compile(r"(?<![a-z])(" + "|".join(alternatives) + r")(?![a-z])")
@@ -196,6 +205,7 @@ _PRODUCT_RE = _pattern(PRODUCT_KEYWORDS)
 _RETAIL_RE = _pattern(RETAIL_KEYWORDS)
 _SERVICE_RE = _pattern(SERVICE_KEYWORDS)
 _UNRELATED_RE = _pattern(UNRELATED_KEYWORDS)
+_NON_BUYER_RE = _pattern(NON_BUYER_KEYWORDS)
 
 
 def _matches(regex, text):
@@ -286,6 +296,7 @@ def qualify_buyer(lead):
     retail = _matches(_RETAIL_RE, text)
     service = _matches(_SERVICE_RE, text)
     unrelated = _matches(_UNRELATED_RE, text)
+    non_buyer = _matches(_NON_BUYER_RE, text)
 
     web = as_list(getattr(lead, "web_signals", None))
     mentions_dhampur = "dhampur" in web
@@ -307,7 +318,9 @@ def qualify_buyer(lead):
     retail_score = _signal(retail, 35 if not category_score else 20, 5, 40)
     service_score = 15 if service else 0
     web_score = _signal(web_terms, 15, 5, 25) + (30 if mentions_dhampur else 0)
-    ingredient_bonus = 10 if ingredient_user else 0
+    # Only when it tells us more than the category already does (a "restaurant"
+    # that is really a sweet shop, a cafe that is a bakehouse, ...).
+    ingredient_bonus = 10 if ingredient_user and category_key not in INGREDIENT_CATEGORIES else 0
 
     score = (
         category_score + bulk_score + product_score + ingredient_score
@@ -317,7 +330,7 @@ def qualify_buyer(lead):
 
     # A non-food word wins over generic trade words ("Bharat Auto Traders");
     # only an explicit food/product word keeps the lead relevant.
-    if unrelated and not product and not ingredient and not mentions_dhampur:
+    if non_buyer or (unrelated and not product and not ingredient and not mentions_dhampur):
         score = 0
         ingredient_user = False
         reasons.append("Business appears unrelated to target products")

@@ -14,6 +14,7 @@ import {
   Store,
   Sun,
   Users,
+  Wheat,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -41,7 +42,7 @@ const NAV: NavItem[] = [
     href: "/leads/",
     label: "Leads",
     icon: Users,
-    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound",
+    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1",
   },
   {
     href: "/leads/?tier=HIGH&sort=fit",
@@ -57,6 +58,12 @@ const NAV: NavItem[] = [
     label: "Inbound enquiries",
     icon: Inbox,
     match: (p, q) => isLeads(p) && q.get("origin") === "inbound",
+  },
+  {
+    href: "/leads/?ingredient=1&sort=fit",
+    label: "Ingredient users",
+    icon: Wheat,
+    match: (p, q) => isLeads(p) && q.get("ingredient") === "1",
   },
   { href: "/templates/", label: "Message templates", icon: LayoutTemplate, match: (p) => p.startsWith("/templates") },
   { href: "/discovery/", label: "Lead discovery", icon: Compass, match: (p) => p.startsWith("/discovery") },

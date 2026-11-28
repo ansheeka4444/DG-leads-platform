@@ -29,9 +29,9 @@ def rescore_all(dry_run=False):
         for row in rows:
             params = refresh_buyer_fit(None, row)
             old_tier = (row["buyer_fit_tier"] or "LOW").upper()
-            inbound = bool(params[3])
+            kept = bool(params[3])  # inbound enquiry: buyer-fit unchanged
             before[old_tier] += 1
-            after[old_tier if inbound else params[6]] += 1
+            after[old_tier if kept else params[6]] += 1
             ingredient_users += params[2]
             updates.append(params)
 

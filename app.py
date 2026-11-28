@@ -28,7 +28,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import osm_extract, outreach
+from lead_engine import osm_extract, outreach, reach_enrichment
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -129,6 +129,9 @@ def lead_filters(
     ),
     audience: Optional[str] = Query(default=None, max_length=40, description="Business type, e.g. bakery"),
     origin: Optional[Literal["inbound", "discovered"]] = Query(default=None),
+    ingredient_user: Optional[bool] = Query(
+        default=None, description="true = makes products with sugar / jaggery (uses Dhampur Green as an ingredient)"
+    ),
 ):
     """Optional segment / location / search filters shared by lead endpoints."""
     filters = {
@@ -144,6 +147,7 @@ def lead_filters(
         "reachable": reachable,
         "audience": (audience or "").strip() or None,
         "origin": origin,
+        "ingredient_user": ingredient_user,
     }
     return {key: value for key, value in filters.items() if value is not None}
 
@@ -417,6 +421,38 @@ def start_india_import(request: IndiaImportRequest, background_tasks: Background
     return {"message": "India import accepted", "job_id": job_id, "state": state or "ALL INDIA", "total_locations": total}
 
 
+class WebSignalsRequest(BaseModel):
+    limit: int = Field(default=300, ge=1, le=5000)
+    workers: int = Field(default=6, ge=1, le=12)
+
+
+def execute_web_signals(job_id, limit, workers):
+    try:
+        reach_enrichment.run_reach_enrichment(limit=limit, workers=workers, job_id=job_id, mode="signals")
+    except Exception as exc:
+        update_discovery_job(job_id, status="FAILED", error_message=f"{type(exc).__name__}: {exc}")
+
+
+@app.post("/discovery/web-signals", status_code=202)
+def start_web_signals(request: WebSignalsRequest, background_tasks: BackgroundTasks):
+    """Read lead websites for sugar-based products, Dhampur mentions,
+    published WhatsApp numbers and LinkedIn / Instagram / Facebook pages."""
+    if any(
+        job["status"] in ("PENDING", "RUNNING") and (job["state"] or "").startswith("ENRICH")
+        for job in list_discovery_jobs(20)
+    ):
+        raise HTTPException(status_code=409, detail="A website scan is already running")
+    init_storage()
+    job_id = create_discovery_job(
+        state="ENRICH: website products & WhatsApp",
+        batch_size=request.limit,
+        batch_index=1,
+        total_locations=request.limit,
+    )
+    background_tasks.add_task(execute_web_signals, job_id, request.limit, request.workers)
+    return {"message": "Website scan accepted", "job_id": job_id, "limit": request.limit}
+
+
 @app.get("/discovery/jobs")
 def discovery_jobs(limit: int = Query(default=10, ge=1, le=100)):
     return {"items": list_discovery_jobs(limit)}
@@ -439,7 +475,7 @@ def list_leads(
     city: Optional[str] = None,
     category: Optional[str] = None,
     min_score: Optional[int] = Query(default=None, ge=0, le=100),
-    sort: SortOrder = "score",
+    sort: SortOrder = "fit",
     filters: dict = Depends(lead_filters),
 ):
     items = get_leads(

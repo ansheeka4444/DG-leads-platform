@@ -52,6 +52,10 @@ export interface Lead {
   whatsapp_number: string;
   social_links: string[];
   consent_status?: string;
+  /** Makes products with sugar / jaggery (uses Dhampur Green as an ingredient) */
+  ingredient_user?: boolean;
+  /** Sugar-based products named on the lead's own website ("dhampur" = mentions Dhampur) */
+  web_signals?: string[];
 }
 
 export interface OutreachState {
@@ -203,6 +207,8 @@ export interface LeadFilters {
   reachable?: "true" | "";
   audience?: string;
   origin?: "inbound" | "discovered" | "";
+  /** "true" = businesses that use sugar / jaggery as an ingredient */
+  ingredient_user?: "true" | "";
 }
 
 export interface AudienceOption {
@@ -247,6 +253,15 @@ export interface OutreachStatus {
   default_banner_custom: boolean;
   audiences: AudienceOption[];
   inbound_sources: string[];
+  /** Banner numbers WhatsApp messages are sent from */
+  company?: {
+    sender_name: string;
+    company_email: string;
+    company_phone: string;
+    company_phone_2: string;
+    whatsapp: string;
+    whatsapp_link: string;
+  };
 }
 
 export interface SentMessage {

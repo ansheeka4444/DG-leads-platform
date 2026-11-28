@@ -91,6 +91,8 @@ def run_reach_enrichment(limit=None, workers=6, job_id=None, mode="contacts"):
     else:
         log(f"{len(leads)} leads with a website but missing phone/email")
     if not leads:
+        if job_id is not None:
+            update_discovery_job(job_id, status="COMPLETED", error_message="No websites left to check")
         return {"crawled": 0, "gained_phone": 0, "gained_email": 0}
 
     init_discovery_state()

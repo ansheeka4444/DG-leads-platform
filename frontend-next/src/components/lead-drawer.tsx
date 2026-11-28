@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Share2, ShieldCheck, Sparkles, Wheat, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLead } from "@/lib/api";
 import { humanize, safeHttpUrl, SEGMENT_META } from "@/lib/format";
@@ -186,6 +186,19 @@ export function LeadDrawer({
                     ))}
                   </ul>
                 )}
+                {lead.ingredient_user && (
+                  <p className="mt-3 flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-xs font-semibold text-brand">
+                    <Wheat size={14} />
+                    {lead.web_signals?.includes("dhampur")
+                      ? "Its website mentions Dhampur products — likely an existing or past user."
+                      : "Ingredient user: makes products with sugar / jaggery."}
+                  </p>
+                )}
+                {(lead.web_signals ?? []).filter((w) => w !== "dhampur").length > 0 && (
+                  <p className="mt-2 text-xs text-muted">
+                    <b className="text-fg">On its website:</b> {(lead.web_signals ?? []).filter((w) => w !== "dhampur").join(", ")}
+                  </p>
+                )}
                 {lead.buyer_fit_keywords.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {lead.buyer_fit_keywords.map((k) => (
@@ -196,6 +209,8 @@ export function LeadDrawer({
                   </div>
                 )}
               </section>
+
+              <SocialSection lead={lead} />
 
               <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <Field label="Segment">{`${SEGMENT_META[lead.segment].title} · ${SEGMENT_META[lead.segment].subtitle}`}</Field>
@@ -265,5 +280,70 @@ export function LeadDrawer({
         </>
       )}
     </dialog>
+  );
+}
+
+
+const PLATFORMS: Array<[RegExp, string]> = [
+  [/linkedin\.com/i, "LinkedIn"],
+  [/instagram\.com/i, "Instagram"],
+  [/facebook\.com|fb\.com/i, "Facebook"],
+  [/youtube\.com|youtu\.be/i, "YouTube"],
+  [/(^|\/\/)(www\.)?(x|twitter)\.com/i, "X / Twitter"],
+  [/wa\.me|whatsapp\.com/i, "WhatsApp"],
+];
+
+function platformOf(url: string) {
+  return PLATFORMS.find(([re]) => re.test(url))?.[1] ?? "Profile";
+}
+
+/**
+ * Social profiles the business publishes on its own website, plus one-click
+ * searches to find the owner / purchase manager on LinkedIn and the brand on
+ * Instagram & Facebook (opened in your own logged-in browser).
+ */
+function SocialSection({ lead }: { lead: Lead }) {
+  const name = (lead.business_name || "").trim();
+  const place = [lead.city_name, lead.state_name].filter(Boolean)[0] || "";
+  const q = encodeURIComponent;
+  const profiles = (lead.social_links || []).map((u) => [u, safeHttpUrl(u)] as const).filter(([, safe]) => safe);
+  const searches = name
+    ? [
+        ["Owner / purchase manager on LinkedIn", `https://www.linkedin.com/search/results/people/?keywords=${q(`${name} ${place}`.trim())}`],
+        ["Company on LinkedIn", `https://www.linkedin.com/search/results/companies/?keywords=${q(name)}`],
+        ["Instagram page", `https://www.google.com/search?q=${q(`"${name}" ${place} site:instagram.com`)}`],
+        ["Facebook page", `https://www.google.com/search?q=${q(`"${name}" ${place} site:facebook.com`)}`],
+        ["IndiaMART listing", `https://dir.indiamart.com/search.mp?ss=${q(`${name} ${place}`.trim())}`],
+      ]
+    : [];
+  return (
+    <section className="rounded-2xl border border-border p-4">
+      <h3 className="flex items-center gap-2 font-display text-sm font-bold">
+        <Share2 size={15} className="text-brand" /> Social media &amp; decision makers
+      </h3>
+      {profiles.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {profiles.map(([raw, safe]) => (
+            <a key={raw} href={safe!} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-semibold hover:border-brand hover:text-brand">
+              {platformOf(raw)} <ExternalLink size={11} />
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-muted">No social profiles found on its website yet.</p>
+      )}
+      {searches.length > 0 && (
+        <>
+          <p className="mt-3 text-[11px] font-bold tracking-wider text-muted uppercase">Find</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {searches.map(([label, href]) => (
+              <a key={label} href={href} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-semibold hover:text-brand">
+                <Search size={11} /> {label}
+              </a>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

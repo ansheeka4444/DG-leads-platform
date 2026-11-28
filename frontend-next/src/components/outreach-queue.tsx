@@ -2,12 +2,13 @@
 
 import { Check, ClipboardCopy, ExternalLink, Image as ImageIcon, Loader2, MapPin, MessageCircle, SkipForward, Share2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { apiUrl, getJSON, toQuery, useDraft, useLogActivity } from "@/lib/api";
+import { apiUrl, getJSON, toQuery, useDraft, useLogActivity, useOutreachStatus } from "@/lib/api";
 import { copyImageToClipboard, copyText } from "@/lib/clipboard";
 import { formatNumber, percent } from "@/lib/format";
 import type { Lead, LeadFilters, Paginated } from "@/lib/types";
 import { useToast } from "./toast";
 import { cn, ProgressBar, SegmentBadge } from "./ui";
+import { SenderHint } from "./whatsapp-share";
 
 export type QueueChannel = "whatsapp" | "social";
 
@@ -59,6 +60,7 @@ export function OutreachQueue({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const toast = useToast();
+  const outreachStatus = useOutreachStatus();
   const log = useLogActivity();
   const [queue, setQueue] = useState<Lead[] | null>(null);
   const [index, setIndex] = useState(0);
@@ -208,6 +210,7 @@ export function OutreachQueue({
 
         {current && !finished && (
           <div className="space-y-4">
+            {isWa && <SenderHint company={outreachStatus.data?.company} />}
             <div className="rounded-2xl border border-border p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="font-display text-base">{current.business_name}</strong>

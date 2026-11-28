@@ -155,6 +155,15 @@ export function useStartHotDiscovery() {
   });
 }
 
+export function useStartWebSignals() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { limit: number }) =>
+      postJSON<{ job_id: string; limit: number }>("/discovery/web-signals", body),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
+
 export function useStartIndiaImport() {
   const client = useQueryClient();
   return useMutation({

@@ -33,7 +33,7 @@ from .audiences import audience_label
 from .message_templates import get_template, resolve_banner
 from .messaging import build_lead_email, draft_for_lead, log_message, record_email_outcome
 from .outreach import record_activity
-from .storage import get_connection, get_lead_by_id, get_leads, init_storage
+from .storage import INBOUND_SOURCES, get_connection, get_lead_by_id, get_leads, init_storage
 
 
 CHANNELS = ("email", "whatsapp")
@@ -42,15 +42,16 @@ ACTIVE = ("QUEUED", "RUNNING", "CANCELLING")
 MAX_CONSECUTIVE_FAILURES = 5
 FILTER_KEYS = {
     "segment", "state", "city_name", "category", "search", "min_buyer_fit", "tier",
-    "has_contact", "stage", "outcome", "reachable", "audience", "origin",
+    "has_contact", "stage", "outcome", "reachable", "audience", "origin", "ingredient_user",
 }
-BOOL_KEYS = {"reachable", "has_contact"}
+BOOL_KEYS = {"reachable", "has_contact", "ingredient_user"}
 INT_KEYS = {"min_buyer_fit"}
 
 # Skip reasons per channel, in display order.
 SKIP_KEYS = {
-    "email": ("no_email", "closed", "already_emailed", "duplicate_email", "over_daily_limit"),
-    "whatsapp": ("no_whatsapp", "no_consent", "closed", "already_messaged", "duplicate_number", "over_daily_limit"),
+    "email": ("no_email", "not_relevant", "closed", "already_emailed", "duplicate_email", "over_daily_limit"),
+    "whatsapp": ("no_whatsapp", "not_relevant", "no_consent", "closed", "already_messaged", "duplicate_number",
+                 "over_daily_limit"),
 }
 
 
@@ -159,6 +160,16 @@ def _is_live(mode):
     return mode in ("smtp", "real")
 
 
+def _not_a_buyer(lead):
+    """Scored 0 by the buyer-fit model as a non-food business (inbound
+    enquiries always stay eligible)."""
+    if lead.get("source_name") in INBOUND_SOURCES:
+        return False
+    return (lead.get("buyer_fit_score") or 0) <= 0 and any(
+        "unrelated" in reason for reason in lead.get("buyer_fit_reasons") or []
+    )
+
+
 def plan(raw_filters, skip_already_sent=True, channel="email"):
     """Who would receive the campaign, who is skipped and why."""
     channel = _channel(channel)
@@ -174,6 +185,10 @@ def plan(raw_filters, skip_already_sent=True, channel="email"):
         address = recipient_email(lead) if channel == "email" else (lead.get("whatsapp_number") or "")
         if not address:
             skipped[no_address] += 1
+        elif _not_a_buyer(lead):
+            # Unrelated businesses (plywood, auto parts, clinics, ...) waste
+            # the daily sending limit and hurt sender reputation.
+            skipped["not_relevant"] += 1
         elif channel == "whatsapp" and lead.get("consent_status") != "OPTED_IN":
             skipped["no_consent"] += 1
         elif lead.get("outreach_outcome") in CLOSED_OUTCOMES:

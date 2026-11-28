@@ -21,6 +21,7 @@ const SKIP_LABELS: Record<string, string> = {
   no_consent: "No WhatsApp opt-in recorded",
   already_messaged: "Already messaged on WhatsApp",
   duplicate_number: "Same number as another lead",
+  not_relevant: "Not a food / sweetener business",
 };
 
 /**

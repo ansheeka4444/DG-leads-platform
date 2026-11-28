@@ -5,11 +5,13 @@ Defaults live in this file; edits made in the dashboard are stored in the
 message_templates table and override them (reset = delete the row).
 Placeholders: {greeting_name} {business_name} {contact_name} {city}
 {business_type} {sender_name} {company_phone} {company_phone_2} {company_email}
+{whatsapp_link} (wa.me chat link to the banner WhatsApp number, pre-filled)
 """
 
 import html
 import os
 import re
+from urllib.parse import quote
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -38,11 +40,29 @@ def company_details():
     }
 
 
+def company_whatsapp():
+    """Digits of the WhatsApp number buyers reply to (banner number 1 unless
+    OUTREACH_WHATSAPP is set)."""
+    value = os.getenv("OUTREACH_WHATSAPP", "").strip() or company_details()["company_phone"]
+    digits = re.sub(r"\D", "", value)
+    return f"91{digits}" if len(digits) == 10 else digits
+
+
+def whatsapp_chat_link(business_name=""):
+    """wa.me link that opens a chat with Dhampur Green, message pre-filled."""
+    who = f"I am from {business_name}. " if business_name else ""
+    text = (
+        f"Hello Dhampur Green! {who}I received your message and would like "
+        "samples / the price list for your sugar, brown sugar and jaggery."
+    )
+    return f"https://wa.me/{company_whatsapp()}?text={quote(text)}"
+
+
 _SIGN_OFF = """Together, We Grow.
 
 Warm regards,
 {sender_name}
-Dhampur Green · {company_phone} · {company_email}"""
+Dhampur Green · Call / WhatsApp {company_phone} · {company_phone_2} · {company_email}"""
 
 DEFAULT_TEMPLATES = {
     "chefs_horeca": {
@@ -61,7 +81,7 @@ What we offer chefs, restaurants and hotels:
 We would be glad to send samples for your chefs to try. Simply reply to this email or call us on {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply natural sulphur-free sugar, brown sugar and jaggery to restaurants and hotels — bulk kitchen packs, consistent quality and trade pricing. May we send samples for your chefs to try? Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply natural sulphur-free sugar, brown sugar and jaggery to restaurants and hotels — bulk kitchen packs, consistent quality and trade pricing. May we send samples for your chefs to try? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "bakery": {
         "email_subject": "Better sugar for better bakes | Dhampur Green",
@@ -79,7 +99,7 @@ Why bakers choose Dhampur Green:
 Can we send you samples for a trial bake? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply bakeries with free-flowing sulphur-free sugar, brown sugar and jaggery — consistent results in every bake, bulk packs and trade pricing. May we send samples for a trial bake? Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply bakeries with free-flowing sulphur-free sugar, brown sugar and jaggery — consistent results in every bake, bulk packs and trade pricing. May we send samples for a trial bake? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "confectioners": {
         "email_subject": "Pure, sulphur-free sugar for your mithai | Dhampur Green",
@@ -97,7 +117,7 @@ For confectioners we offer:
 We would love to send samples to your karigars. Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply sweet shops with pure sulphur-free sugar and traditional jaggery for mithai — consistent quality, bulk packing and festive-season supply. May we send you samples? Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply sweet shops with pure sulphur-free sugar and traditional jaggery for mithai — consistent quality, bulk packing and festive-season supply. May we send you samples? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "caterers": {
         "email_subject": "Reliable bulk sweeteners for every event | Dhampur Green",
@@ -115,7 +135,7 @@ For caterers we offer:
 Shall we share our trade price list? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply caterers with natural sulphur-free sugar, brown sugar and jaggery in bulk — reliable for every event and peak season. Shall we share our trade price list? Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply caterers with natural sulphur-free sugar, brown sugar and jaggery in bulk — reliable for every event and peak season. Shall we share our trade price list? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "dairy_beverages": {
         "email_subject": "Natural sweeteners for your beverages and desserts | Dhampur Green",
@@ -133,7 +153,7 @@ What you can expect:
 Can we send you samples? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply natural sulphur-free sugar and brown sugar for ice-cream, shakes, juices and tea — quick-dissolving, consistent and in bulk. May we send samples? Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We supply natural sulphur-free sugar and brown sugar for ice-cream, shakes, juices and tea — quick-dissolving, consistent and in bulk. May we send samples? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "manufacturers": {
         "email_subject": "Consistent sugar supply for your production | Dhampur Green",
@@ -151,7 +171,7 @@ What we offer manufacturers:
 Could we share our specifications and a quotation? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green (sugar heritage since 1933). We supply manufacturers with sulphur-free sugar, brown sugar and jaggery in production volumes with scheduled deliveries. Could we share specifications and a quote? Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green (sugar heritage since 1933). We supply manufacturers with sulphur-free sugar, brown sugar and jaggery in production volumes with scheduled deliveries. Could we share specifications and a quote? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "wholesale": {
         "email_subject": "Distribution partnership with Dhampur Green",
@@ -169,7 +189,7 @@ Why partner with us:
 Can we set up a short call to discuss? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We are expanding distribution of our natural sulphur-free sugar, brown sugar and jaggery in {city} and would love to partner with {business_name}. Can we set up a short call? {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. We are expanding distribution of our natural sulphur-free sugar, brown sugar and jaggery in {city} and would love to partner with {business_name}. Can we set up a short call? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "retail": {
         "email_subject": "Stock Dhampur Green natural sweeteners in your store",
@@ -187,7 +207,7 @@ Why stock Dhampur Green:
 Shall we share our retail price list? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. Our natural sulphur-free sugar, brown sugar and jaggery packs are in demand with health-conscious shoppers — good margins and reliable supply for {business_name}. Shall we share our retail price list? Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. Our natural sulphur-free sugar, brown sugar and jaggery packs are in demand with health-conscious shoppers — good margins and reliable supply for {business_name}. Shall we share our retail price list? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "other": {
         "email_subject": "Together, We Grow | Introducing Dhampur Green",
@@ -208,7 +228,7 @@ Growing Goodness. Creating Impact. Together.
 Regards,
 {sender_name}
 {company_email}""",
-        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. From supporting farmers to empowering women, we grow together with our partners. We would love to introduce our natural sweeteners to {business_name}. Call {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. From supporting farmers to empowering women, we grow together with our partners. We would love to introduce our natural sweeteners to {business_name}. Call or WhatsApp {company_phone} / {company_phone_2}",
     },
 }
 
@@ -335,6 +355,7 @@ def lead_values(lead, sender_name=None):
         "greeting_name": contact or f"{business} Team",
         "city": lead.get("city_name") or "your city",
         "business_type": audience_label(lead.get("audience") or DEFAULT_AUDIENCE, short=True).lower(),
+        "whatsapp_link": whatsapp_chat_link(business if business != "your business" else ""),
     }
 
 
@@ -367,6 +388,7 @@ def _blocks(text):
 def render_email_html(body_text, banner_src, title="Dhampur Green"):
     company = company_details()
     phones = " · ".join(p for p in (company["company_phone"], company["company_phone_2"]) if p)
+    chat = html.escape(whatsapp_chat_link())
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title></head>
@@ -376,6 +398,10 @@ def render_email_html(body_text, banner_src, title="Dhampur Green"):
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1c2922;">
 <tr><td><img src="{html.escape(banner_src)}" width="600" alt="Dhampur Green - Together, We Grow" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
 <tr><td style="padding:28px 32px 12px;font-size:15px;line-height:1.6;">{_blocks(body_text)}</td></tr>
+<tr><td align="center" style="padding:4px 32px 24px;">
+<a href="{chat}" style="display:inline-block;background:#25d366;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 22px;border-radius:24px;">Chat with us on WhatsApp &middot; {html.escape(company["company_phone"])}</a>
+<div style="font-size:12px;color:#5d6b62;margin-top:8px;">Reply on WhatsApp for free samples and the trade price list</div>
+</td></tr>
 <tr><td style="background:#176b45;color:#ffffff;padding:16px 32px;font-size:13px;line-height:1.6;">
 <strong>Dhampur Green</strong> &middot; Natural &middot; Sustainable &middot; Better Living &middot; Since 1933<br>
 {html.escape(company["company_email"])} &middot; {html.escape(phones)}
