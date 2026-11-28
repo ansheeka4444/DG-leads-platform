@@ -143,6 +143,8 @@ def lead_filters(
     big: Optional[bool] = Query(
         default=None, description="true = big buyers: relevant chains, registered companies, factories, popular places"
     ),
+    source: Optional[Literal["google", "justdial", "indiamart", "tradeindia", "website", "imported", "map",
+                             "rocketreach"]] = Query(default=None, description="Lead source section"),
 ):
     """Optional segment / location / search filters shared by lead endpoints."""
     filters = {
@@ -160,6 +162,7 @@ def lead_filters(
         "origin": origin,
         "ingredient_user": ingredient_user,
         "big": big,
+        "source": source,
     }
     return {key: value for key, value in filters.items() if value is not None}
 
@@ -570,6 +573,17 @@ def lead_decision_makers(lead_id: int):
 
 class FindPeopleRequest(BaseModel):
     lookups: int = Field(default=1, ge=0, le=5)
+
+
+@app.get("/decision-makers")
+def all_decision_makers(
+    search: Optional[str] = Query(default=None, max_length=100),
+    with_email: Optional[bool] = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    """Every RocketReach decision maker found, best titles first."""
+    return rocketreach.list_all(search=search, with_email=with_email, limit=limit, offset=offset)
 
 
 @app.post("/leads/{lead_id}/decision-makers")

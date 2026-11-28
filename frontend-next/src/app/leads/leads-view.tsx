@@ -37,6 +37,7 @@ import { OutreachQueue, type QueueChannel } from "@/components/outreach-queue";
 import { LeadDrawer, type LeadAction } from "@/components/lead-drawer";
 import { useToast } from "@/components/toast";
 import { cn, EmptyState, FitMeter, PageHeader, ReachIndicator, SegmentBadge, StageBadge } from "@/components/ui";
+import { SOURCE_LABELS, SourceBanner } from "@/components/source-banner";
 
 const DEFAULTS = {
   segment: "",
@@ -51,6 +52,7 @@ const DEFAULTS = {
   origin: "",
   ingredient: "",
   big: "",
+  source: "",
   act: "",
   stage: "",
   outcome: "",
@@ -375,10 +377,11 @@ export function LeadsView() {
       origin: state.origin === "inbound" ? "inbound" : "",
       ingredient_user: state.ingredient === "1" ? "true" : "",
       big: state.big === "1" ? "true" : "",
+      source: state.source,
       stage: state.stage as Stage | "",
       outcome: state.outcome as Outcome | "",
     }),
-    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big],
+    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source],
   );
 
   const leads = useLeads(filters, page, pageSize, state.sort as SortOrder);
@@ -427,6 +430,7 @@ export function LeadsView() {
   if (state.origin) chips.push(["origin", "Inbound enquiries"]);
   if (state.ingredient) chips.push(["ingredient", "Ingredient users"]);
   if (state.big) chips.push(["big", "Big buyers"]);
+  if (state.source) chips.push(["source", SOURCE_LABELS[state.source] ?? state.source]);
   if (state.contact) chips.push(["contact", "Has phone/email"]);
   if (state.stage) chips.push(["stage", STAGE_META[state.stage as Stage]?.label ?? state.stage]);
   if (state.outcome) chips.push(["outcome", OUTCOME_META[state.outcome as Outcome]?.label ?? state.outcome]);
@@ -460,8 +464,9 @@ export function LeadsView() {
 
   return (
     <>
+      {state.source && <SourceBanner source={state.source} total={total} />}
       <PageHeader
-        title="Leads"
+        title={state.source ? SOURCE_LABELS[state.source] ?? "Leads" : "Leads"}
         description="B2B and B2C buyers across India — filter by state and city, focus on hot leads, and reach out."
         actions={
           <>

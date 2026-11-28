@@ -220,6 +220,8 @@ export interface LeadFilters {
   ingredient_user?: "true" | "";
   /** "true" = big buyers (chains, companies, factories, popular places) */
   big?: "true" | "";
+  /** Lead source section: google, justdial, website, rocketreach, ... */
+  source?: string;
 }
 
 export interface AudienceOption {

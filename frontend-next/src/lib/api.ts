@@ -669,3 +669,22 @@ export function useSendWhatsApp() {
     },
   });
 }
+
+export interface DecisionMakerRow extends DecisionMaker {
+  business_name: string;
+  lead_city: string | null;
+  size_score: number | null;
+  branch_count: number | null;
+}
+
+export function useAllDecisionMakers(search: string, withEmail: boolean) {
+  return useQuery({
+    queryKey: ["decision-makers-all", search, withEmail],
+    queryFn: ({ signal }) =>
+      getJSON<{ total: number; companies: number; with_email: number; with_linkedin: number; items: DecisionMakerRow[] }>(
+        `/decision-makers${toQuery({ search, with_email: withEmail ? "true" : "", limit: 500 })}`,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+}

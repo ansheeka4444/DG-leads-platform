@@ -204,6 +204,9 @@ def init_storage():
         con.execute(CREATE_INBOUND_TABLE)
         con.execute(CREATE_STATE_TABLE)
         con.execute(CREATE_CAMPAIGNS_TABLE)
+        from .rocketreach import CREATE_TABLE as CREATE_DECISION_MAKERS  # used by the source filter
+
+        con.execute(CREATE_DECISION_MAKERS)
         message_columns = {row["name"] for row in con.execute("PRAGMA table_info(outreach_messages)")}
         if "campaign_id" not in message_columns:
             con.execute("ALTER TABLE outreach_messages ADD COLUMN campaign_id INTEGER")
@@ -679,7 +682,7 @@ def _build_filters(
     segment=None, state=None, city_name=None,
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
     stage=None, outcome=None, reachable=None, audience=None, origin=None,
-    ingredient_user=None, big=None, prefix="",
+    ingredient_user=None, big=None, source=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
@@ -710,6 +713,21 @@ def _build_filters(
             f"(COALESCE({prefix}phone, '') <> '' OR COALESCE({prefix}email, '') <> '')"
         )
         clauses.append(contact if has_contact else f"NOT {contact}")
+
+    if source:
+        # Separate dashboard sections per lead source.
+        source_sql = {
+            "google": f"{prefix}source_name = 'Google Maps'",
+            "justdial": f"{prefix}source_name IN ('JustDial', 'JustDial list')",
+            "indiamart": f"{prefix}source_name IN ('IndiaMART', 'IndiaMART list')",
+            "tradeindia": f"{prefix}source_name IN ('TradeIndia', 'TradeIndia list')",
+            "website": f"{prefix}source_name IN ('Website', 'Shopify customers list')",
+            "imported": f"{prefix}source_name LIKE '% list'",
+            "map": f"{prefix}source_name = 'OpenStreetMap'",
+            "rocketreach": (f"{prefix}id IN (SELECT lead_id FROM decision_makers)"),
+        }.get(source.strip().lower())
+        if source_sql:
+            clauses.append(f"({source_sql})")
 
     if big is not None:
         big_sql = (

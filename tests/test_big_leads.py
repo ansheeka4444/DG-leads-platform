@@ -186,3 +186,26 @@ def test_import_rejects_unknown_columns(client):
         data={"source": "Other"},
     )
     assert response.status_code == 400
+
+
+# ------------------------------------------------------------- source sections
+
+def test_source_sections_and_shopify_customers(client):
+    csv_text = (
+        "First Name,Last Name,Email,Accepts Email Marketing,Default Address Company,Default Address City,"
+        "Default Address Province Code,Default Address Phone,Total Spent,Total Orders\n"
+        "Meena,Rao,meena@raocaterers.in,yes,Rao Caterers,Bengaluru,KA,9845012345,12500.00,6\n"
+        "Arjun,Mehta,arjun@gmail.com,no,,Pune,MH,9822012345,450.00,1\n"
+    )
+    r = client.post("/leads/import", files={"file": ("customers_export.csv", io.BytesIO(csv_text.encode()), "text/csv")},
+                    data={"source": "Shopify customers"})
+    assert r.status_code == 201, r.text
+    assert r.json()["new"] == 2
+    items = client.get("/leads", params={"source": "website", "show": "all"}).json()["items"]
+    names = {i["business_name"]: i for i in items}
+    assert set(names) == {"Rao Caterers", "Arjun Mehta"}
+    assert names["Rao Caterers"]["contact_person"] == "Meena Rao"
+    assert "6 orders" in names["Rao Caterers"]["notes"]
+    assert client.get("/leads", params={"source": "google"}).json()["total"] == 0
+    assert client.get("/leads", params={"source": "rocketreach"}).json()["total"] == 0
+    assert client.get("/leads", params={"source": "nope"}).status_code == 422

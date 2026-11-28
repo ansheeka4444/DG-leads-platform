@@ -22,23 +22,31 @@ from .storage import REFRESH_COLUMNS, get_connection, init_storage, refresh_buye
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 20000
-SOURCES = ("IndiaMART", "JustDial", "TradeIndia", "Trade fair", "Company registry", "Distributor", "Other")
+SOURCES = ("IndiaMART", "JustDial", "TradeIndia", "Shopify customers", "Trade fair", "Company registry",
+           "Distributor", "Other")
 
 # Field -> header names (lower-case, punctuation removed) that mean it.
 HEADERS = {
     "business_name": ["company", "company name", "business", "business name", "firm", "firm name",
                       "shop name", "store name", "organisation", "organization", "party name",
-                      "sender company", "glusr usr companyname", "exhibitor", "exhibitor name", "brand"],
+                      "sender company", "glusr usr companyname", "exhibitor", "exhibitor name", "brand",
+                      "default address company"],
     "contact_person": ["contact person", "contact name", "sender name", "person", "owner", "owner name",
                        "name", "full name", "customer name", "buyer name", "concerned person"],
     "phone": ["phone", "mobile", "mobile no", "mobile number", "contact no", "contact number", "phone number",
               "phone no", "sender mobile", "telephone", "tel", "whatsapp", "whatsapp number", "cell",
-              "sender mobile alt", "landline"],
+              "sender mobile alt", "landline", "default address phone"],
     "email": ["email", "e mail", "email id", "email address", "mail", "sender email"],
     "website": ["website", "web", "url", "site", "web site", "website url"],
-    "city": ["city", "town", "district", "sender city", "location", "city name"],
-    "state": ["state", "sender state", "state name", "region"],
-    "address": ["address", "full address", "sender address", "area", "locality", "street"],
+    "city": ["city", "town", "district", "sender city", "location", "city name", "default address city"],
+    "state": ["state", "sender state", "state name", "region", "default address province code", "province"],
+    "address": ["address", "full address", "sender address", "area", "locality", "street",
+                "default address address1"],
+    "first_name": ["first name"],
+    "last_name": ["last name"],
+    "orders": ["total orders"],
+    "spent": ["total spent"],
+    "marketing": ["accepts email marketing", "accepts marketing"],
     "category": ["category", "business type", "type", "industry", "product", "products", "product name",
                  "query product name", "segment", "sector", "nature of business", "business category"],
     "designation": ["designation", "title", "role", "position", "job title"],
@@ -103,9 +111,22 @@ def read_rows(data, filename):
 
 def _record(row, mapping):
     values = {field: normalize_text(row[i]) if i < len(row) else "" for i, field in mapping.items()}
+    # Shopify customer export: First Name + Last Name, order history kept in notes.
+    full = " ".join(filter(None, [values.pop("first_name", ""), values.pop("last_name", "")]))
+    if full and not values.get("contact_person"):
+        values["contact_person"] = full
+    orders, spent, marketing = values.pop("orders", ""), values.pop("spent", ""), values.pop("marketing", "")
+    history = [f"{orders} orders" if orders else "", f"spent {spent}" if spent else "",
+               f"email marketing opt-in: {marketing}" if marketing else ""]
+    if any(history):
+        summary = "Shopify customer: " + ", ".join(h for h in history if h)
+        values["notes"] = "; ".join(filter(None, [values.get("notes", ""), summary]))
     # A list with only "Name" (no company column): the name is the business.
-    if not values.get("business_name") and values.get("contact_person") and "business_name" not in mapping.values():
-        values["business_name"] = values.pop("contact_person")
+    if not values.get("business_name") and values.get("contact_person"):
+        if "business_name" not in mapping.values():
+            values["business_name"] = values.pop("contact_person")
+        else:
+            values["business_name"] = values["contact_person"]
     return values
 
 

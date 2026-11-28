@@ -350,3 +350,29 @@ def run_big_buyers(limit=25, lookups_per_company=1, job_id=None):
                f"{stats['with_email']} verified emails ({stats['lookups']} lookups)")
     update_discovery_job(job_id, status="COMPLETED", error_message=summary)
     return {"job_id": job_id, **stats, "failures": failures}
+
+
+def list_all(search=None, with_email=None, limit=100, offset=0):
+    """All decision makers with their company lead, for the Decision makers page."""
+    _init()
+    where, params = [], []
+    if search:
+        where.append("(d.name LIKE ? OR d.title LIKE ? OR d.employer LIKE ? OR l.business_name LIKE ?)")
+        params += [f"%{search}%"] * 4
+    if with_email is not None:
+        where.append("COALESCE(d.email, '') <> ''" if with_email else "COALESCE(d.email, '') = ''")
+    clause = ("WHERE " + " AND ".join(where)) if where else ""
+    base = f"FROM decision_makers d JOIN contact_recovery l ON l.id = d.lead_id {clause}"
+    with get_connection() as con:
+        total = con.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
+        rows = con.execute(
+            f"SELECT d.*, l.business_name, l.city AS lead_city, l.size_score, l.branch_count {base} "
+            "ORDER BY COALESCE(d.email, '') = '', d.rank DESC, l.size_score DESC, d.id LIMIT ? OFFSET ?",
+            params + [limit, offset],
+        ).fetchall()
+        companies = con.execute("SELECT COUNT(DISTINCT lead_id) FROM decision_makers").fetchone()[0]
+        emails = con.execute("SELECT COUNT(*) FROM decision_makers WHERE COALESCE(email, '') <> ''").fetchone()[0]
+        linkedin = con.execute(
+            "SELECT COUNT(*) FROM decision_makers WHERE COALESCE(linkedin_url, '') <> ''").fetchone()[0]
+    return {"total": total, "companies": companies, "with_email": emails, "with_linkedin": linkedin,
+            "items": [dict(r) for r in rows]}
