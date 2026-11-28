@@ -193,20 +193,33 @@ Can we set up a short call to discuss? Reply to this email or call {company_phon
     },
     "retail": {
         "email_subject": "Stock Dhampur Green natural sweeteners in your store",
-        "email_body": """Dear {greeting_name},
+        "email_body": """Dear Team {business_name},
 
 Greetings from Dhampur Green!
 
-Shoppers are increasingly choosing natural, healthier options. Dhampur Green consumer packs of sulphur-free sugar, brown sugar and jaggery help stores like {business_name} meet that demand.
+Today's consumers are increasingly looking for natural, wholesome alternatives for their everyday needs. We believe Dhampur Green can be a valuable addition to {business_name}'s carefully curated range of organic and natural products.
 
-Why stock Dhampur Green:
-- A trusted brand with a heritage since 1933
-- Attractive retail margins
-- Reliable replenishment in {city}
+With our consumer packs of sulphur-free sugar, brown sugar and jaggery, we aim to bring quality, choice and trusted natural sweetness to your customers.
 
-Shall we share our retail price list? Reply to this email or call {company_phone}.
+Why consider Dhampur Green?
+- A trusted legacy brand with a heritage dating back to 1933.
+- Attractive retail margins and a range suited to modern consumers.
+- Reliable supply and replenishment support in {city}.
 
-""" + _SIGN_OFF,
+We would love to explore an opportunity to work with {business_name} and understand your product requirements.
+
+Would you be open to receiving our product catalogue and retail price list for a quick review?
+
+Looking forward to hearing from you.
+
+Warm regards,
+{sender_name}
+
+Dhampur Green
+Call / WhatsApp: {company_phone} | {company_phone_2}
+Email: {company_email}
+
+Together, We Grow.""",
         "whatsapp_body": "Namaste {greeting_name}! This is {sender_name} from Dhampur Green. Our natural sulphur-free sugar, brown sugar and jaggery packs are in demand with health-conscious shoppers — good margins and reliable supply for {business_name}. Shall we share our retail price list? Call or WhatsApp {company_phone} / {company_phone_2}",
     },
     "other": {
