@@ -161,7 +161,7 @@ def search_people(lead, session=None, page_size=10):
     if not company:
         return []
     body = {"start": 1, "page_size": page_size,
-            "query": {"current_employer": [company], "current_title": TITLES, "country": ["India"]}}
+            "query": {"current_employer": [company], "current_title": TITLES, "location": ["India"]}}
     profiles = _request("POST", "/person/search", session, json=body).get("profiles", [])
     now = datetime.now(timezone.utc).isoformat()
     key = brand_key(company) or company.lower()
