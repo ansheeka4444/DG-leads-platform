@@ -106,7 +106,8 @@ def test_pipeline_flow_and_stage_filters(client):
     assert summary["outcomes"]["INTERESTED"] == 1
     assert summary["response_rate"] == 50.0
     assert summary["hot_reachable_to_approach"] == 0  # the only untouched hot lead has no contact
-    assert [f["business_name"] for f in summary["follow_ups"]] == ["Full Contact Traders"]
+    # The approached lead got an automatic follow-up too (FOLLOW_UP_DAYS).
+    assert {f["business_name"] for f in summary["follow_ups"]} == {"Full Contact Traders", "Phone Only Sweets"}
     assert summary["recent_activity"][0]["notes"].startswith("Wants a quote")
     assert summary["recent_activity"][0]["city_name"] == "Patna"
     assert summary["channels"][0]["total"] == 1

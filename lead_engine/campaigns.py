@@ -113,7 +113,7 @@ def normalize_filters(raw):
 def _matching_leads(filters):
     leads, offset = [], 0
     while True:
-        page = get_leads(limit=500, offset=offset, sort="fit", **filters)
+        page = get_leads(limit=500, offset=offset, sort="priority", **filters)
         leads.extend(page)
         if len(page) < 500:
             return leads

@@ -4,6 +4,7 @@ import {
   Building2,
   Compass,
   Download,
+  Filter,
   Flame,
   LayoutDashboard,
   BriefcaseBusiness,
@@ -39,6 +40,7 @@ const isLeads = (p: string) => p.startsWith("/leads");
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
   { href: "/portfolio/", label: "Portfolio", icon: BriefcaseBusiness, match: (p) => p.startsWith("/portfolio"), badge: "followups" },
+  { href: "/funnel/", label: "Funnel & traffic", icon: Filter, match: (p) => p.startsWith("/funnel") },
   {
     href: "/leads/",
     label: "Leads",

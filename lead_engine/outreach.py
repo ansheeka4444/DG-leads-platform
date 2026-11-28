@@ -10,6 +10,7 @@ lead_activities so the dashboard can show the full conversation history.
 
 from datetime import date, datetime, timedelta, timezone
 
+from .funnel import default_follow_up
 from .segments import annotate
 from .storage import get_connection, init_storage
 
@@ -107,10 +108,13 @@ def record_activity(
                     approach_count = approach_count + 1,
                     approached_at = COALESCE(approached_at, ?),
                     last_contacted_at = ?,
+                    -- never leave a contacted lead without a next step
+                    next_follow_up = CASE WHEN COALESCE(outcome, '') IN ('NOT_INTERESTED', 'CONVERTED') THEN next_follow_up
+                                          ELSE COALESCE(next_follow_up, ?) END,
                     updated_at = ?
                 WHERE lead_id = ?
                 """,
-                (channel, now, now, now, lead_id),
+                (channel, now, now, default_follow_up(), now, lead_id),
             )
         elif activity_type == "RESPONSE":
             con.execute(

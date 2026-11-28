@@ -87,7 +87,7 @@ export function OutreachQueue({
     setQueue(null);
     setIndex(0);
     setSentCount(0);
-    getJSON<Paginated<Lead>>(`/leads${toQuery({ ...filters, sort: "reach", limit: 500, offset: 0 })}`)
+    getJSON<Paginated<Lead>>(`/leads${toQuery({ ...filters, sort: "priority", limit: 500, offset: 0 })}`)
       .then((data) => setQueue(data.items.filter((lead) => fits(lead, channel))))
       .catch((e: Error) => {
         toast(e.message, "error");

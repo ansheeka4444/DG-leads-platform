@@ -1,6 +1,6 @@
 export type Segment = "B2B" | "B2C";
 export type Tier = "HIGH" | "MEDIUM" | "LOW";
-export type SortOrder = "fit" | "big" | "reach" | "followup" | "contacted" | "score" | "recent" | "name";
+export type SortOrder = "fit" | "priority" | "big" | "reach" | "followup" | "contacted" | "score" | "recent" | "name";
 export type Stage = "TO_APPROACH" | "APPROACHED" | "REVERTED";
 export type Outcome = "INTERESTED" | "FOLLOW_UP" | "NOT_INTERESTED" | "CONVERTED";
 export type Channel = "CALL" | "EMAIL" | "WHATSAPP" | "SOCIAL" | "VISIT" | "MEETING" | "OTHER";
@@ -338,4 +338,63 @@ export interface EmailCampaign {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
+}
+
+/* ---------------- funnel & traffic ---------------- */
+
+export interface FunnelStep {
+  key: string;
+  label: string;
+  hint: string;
+  count: number;
+  pct_of_previous: number;
+  pct_of_top: number;
+}
+
+export interface FunnelBreakdown {
+  label: string;
+  key?: string;
+  total: number;
+  hot: number;
+  reachable: number;
+  contacted: number;
+  replied: number;
+  interested: number;
+  converted: number;
+  reply_rate: number;
+  contact_rate: number;
+}
+
+export interface FunnelLeak {
+  key: string;
+  label: string;
+  count: number;
+  action: string;
+  href: string;
+}
+
+export type InflowDay = { day: string } & Record<string, number | string>;
+
+export interface FunnelReport {
+  days: number;
+  funnel: FunnelStep[];
+  contacted_all: number;
+  contacted_unqualified: number;
+  inflow: { series: string[]; days: InflowDay[] };
+  activity: { day: string; APPROACH: number; RESPONSE: number }[];
+  channels: { channel: string; approached: number; replied: number; interested: number; reply_rate: number }[];
+  email: { sent: number; test_mode: number; failed: number; bounced: number; unsubscribed: number };
+  by_source: FunnelBreakdown[];
+  by_audience: FunnelBreakdown[];
+  by_state: FunnelBreakdown[];
+  leaks: FunnelLeak[];
+  follow_up_days: number;
+  next_follow_up: string | null;
+  median_reply_days: number | null;
+  replies: {
+    enabled: boolean;
+    mailbox: string;
+    check_minutes: number;
+    last_result: { status: string; message: string; at: string } | null;
+  };
 }

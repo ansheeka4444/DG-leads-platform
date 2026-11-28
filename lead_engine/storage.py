@@ -849,6 +849,12 @@ SORT_ORDERS = {
     "score": "l.score DESC, l.updated_at DESC, l.id DESC",
     "fit": "COALESCE(l.buyer_fit_score, 0) DESC, l.score DESC, l.id DESC",
     "big": "COALESCE(l.size_score, 0) DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
+    # Best next lead to approach: fit 50%, size 30%, reachability 20%,
+    # +10 for ingredient users.
+    "priority": (
+        "(COALESCE(l.buyer_fit_score, 0) * 5 + COALESCE(l.size_score, 0) * 3 + reach_score * 2) / 10.0 "
+        "+ CASE WHEN COALESCE(l.ingredient_user, 0) = 1 THEN 10 ELSE 0 END DESC, l.id DESC"
+    ),
     "reach": "reach_score DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
     "contacted": "o.last_contacted_at IS NULL, o.last_contacted_at DESC, l.id DESC",
     "followup": "o.next_follow_up IS NULL, o.next_follow_up ASC, COALESCE(l.buyer_fit_score, 0) DESC",

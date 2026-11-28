@@ -27,6 +27,11 @@
   --chart-approach: #2a67bd;
   --chart-response: #106c3e;
   --chart-grid: oklch(0.93 0.006 150);
+  /* Lead sources (validated categorical slots 1-4, light surface) */
+  --chart-src-1: #257de0;
+  --chart-src-2: #f47230;
+  --chart-src-3: #00b894;
+  --chart-src-4: #f2a600;
   color-scheme: light;
 }
 
@@ -54,6 +59,11 @@
   --chart-approach: #6499e8;
   --chart-response: #37ab6b;
   --chart-grid: oklch(0.28 0.014 160);
+  /* Lead sources (same hues stepped for the dark surface, validated) */
+  --chart-src-1: #338ced;
+  --chart-src-2: #e76624;
+  --chart-src-3: #00a888;
+  --chart-src-4: #d28e05;
   color-scheme: dark;
 }
 

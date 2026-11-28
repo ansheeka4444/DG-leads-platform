@@ -29,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import google_places, list_import, osm_extract, outreach, reach_enrichment
+from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -41,6 +41,7 @@ from lead_engine import campaigns
 
 
 _indiamart_sync = AutoSync()
+_reply_check = reply_tracker.AutoCheck()
 
 
 @asynccontextmanager
@@ -49,8 +50,11 @@ async def lifespan(_app):
     init_whatsapp_storage()
     campaigns.mark_interrupted()  # campaigns cut short by a restart
     _indiamart_sync.start()  # no-op unless INDIAMART_CRM_KEY is configured
+    funnel.backfill_follow_ups()  # contacted leads always have a next step
+    _reply_check.start()  # checks the outreach mailbox when Gmail is connected
     yield
     _indiamart_sync.stop()
+    _reply_check.stop()
 
 
 app = FastAPI(
@@ -109,7 +113,7 @@ def execute_discovery_job(
 
 Segment = Literal["B2B", "B2C"]
 Tier = Literal["HIGH", "MEDIUM", "LOW"]
-SortOrder = Literal["score", "fit", "big", "reach", "contacted", "followup", "recent", "name"]
+SortOrder = Literal["score", "fit", "big", "priority", "reach", "contacted", "followup", "recent", "name"]
 Stage = Literal["TO_APPROACH", "APPROACHED", "REVERTED"]
 Outcome = Literal["INTERESTED", "FOLLOW_UP", "NOT_INTERESTED", "CONVERTED"]
 Channel = Literal["CALL", "EMAIL", "WHATSAPP", "SOCIAL", "VISIT", "MEETING", "OTHER"]
@@ -474,6 +478,25 @@ def execute_google_discovery(job_id, request: GoogleDiscoveryRequest):
         )
     except Exception:
         pass  # run_google_discovery already marked the job FAILED
+
+
+@app.get("/analytics/funnel")
+def funnel_analytics(days: int = Query(default=30, ge=7, le=180)):
+    """Lead funnel, traffic by source / day / channel, breakdowns and leaks."""
+    report = funnel.funnel_report(days)
+    report["replies"] = reply_tracker.status()
+    return report
+
+
+@app.get("/integrations/replies/status")
+def replies_status():
+    return reply_tracker.status()
+
+
+@app.post("/integrations/replies/check")
+def check_replies_now():
+    """Check the outreach mailbox for replies, bounces and unsubscribes now."""
+    return reply_tracker.check_replies()
 
 
 @app.get("/integrations/google/status")

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  FunnelReport,
   Activity,
   ActivityType,
   Channel,
@@ -502,4 +503,23 @@ export function useGmailConnection() {
     mutationFn: (to: string | null) => postJSON<{ status: string; message: string }>("/outreach/email/test", { to }),
   });
   return { connect, disconnect, test };
+}
+
+export function useFunnel(days: number) {
+  return useQuery({
+    queryKey: ["funnel", days],
+    queryFn: ({ signal }) => getJSON<FunnelReport>(`/analytics/funnel?days=${days}`, signal),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useCheckReplies() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => postJSON<{ status: string; message: string }>("/integrations/replies/check", {}),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["funnel"] });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
 }
