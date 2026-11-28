@@ -20,7 +20,7 @@ try {
     git add -A 2>$null
     $staged = git diff --cached --name-only
     if ($staged) {
-        $blocked = $staged | Where-Object { $_ -match '(^|/)\.env$|\.db$|\.sqlite$|(^|/)backups?/|(^|/)uploads/' }
+        $blocked = $staged | Where-Object { $_ -match '(^|/)\.env$|\.db$|\.sqlite$|(^|/)backups?/|(^|/)uploads/|(^|/)secrets/|service_account' }
         if ($blocked) {
             git reset -q
             Write-Log "REFUSED: sensitive files staged ($($blocked -join ', ')). Nothing pushed."

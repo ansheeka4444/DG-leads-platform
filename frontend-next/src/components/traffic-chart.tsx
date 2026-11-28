@@ -25,8 +25,18 @@ function niceMax(value: number) {
 
 const num = (d: InflowDay, key: string) => Number(d[key] ?? 0);
 
-/** New leads per day, stacked by where they came from. */
-export function TrafficChart({ series, days }: { series: string[]; days: InflowDay[] }) {
+/** Daily totals stacked by series (lead sources, website channels, ...). */
+export function TrafficChart({
+  series,
+  days,
+  colors = SOURCE_COLORS,
+  unit = "new leads",
+}: {
+  series: string[];
+  days: InflowDay[];
+  colors?: Record<string, string>;
+  unit?: string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const [asTable, setAsTable] = useState(false);
 
@@ -46,7 +56,7 @@ export function TrafficChart({ series, days }: { series: string[]; days: InflowD
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
           {series.map((s) => (
             <li key={s} className="flex items-center gap-1.5 text-muted">
-              <span className="size-2.5 rounded-[3px]" style={{ background: SOURCE_COLORS[s] }} />
+              <span className="size-2.5 rounded-[3px]" style={{ background: colors[s] }} />
               {s}
               <b className="text-fg tabular-nums">{formatNumber(totals[s] ?? 0)}</b>
             </li>
@@ -104,7 +114,7 @@ export function TrafficChart({ series, days }: { series: string[]; days: InflowD
             className="relative"
             style={{ height: PLOT_HEIGHT }}
             role="img"
-            aria-label={`${formatNumber(grand)} new leads in the last ${days.length} days`}
+            aria-label={`${formatNumber(grand)} ${unit} in the last ${days.length} days`}
             onPointerLeave={() => setHover(null)}
           >
             {ticks.map((t) => (
@@ -117,7 +127,7 @@ export function TrafficChart({ series, days }: { series: string[]; days: InflowD
                   <button
                     key={d.day}
                     type="button"
-                    aria-label={`${formatDay(d.day)}: ${formatNumber(total)} new leads`}
+                    aria-label={`${formatDay(d.day)}: ${formatNumber(total)} ${unit}`}
                     onPointerEnter={() => setHover(i)}
                     onFocus={() => setHover(i)}
                     onBlur={() => setHover(null)}
@@ -134,7 +144,7 @@ export function TrafficChart({ series, days }: { series: string[]; days: InflowD
                           className={cn("w-full max-w-[14px] transition-[height] duration-500", isTop && "rounded-t-[4px]", hover !== null && hover !== i && "opacity-60")}
                           style={{
                             height: `${Math.max(2, (v / max) * 100)}%`,
-                            background: SOURCE_COLORS[s],
+                            background: colors[s],
                             marginTop: isTop ? 0 : 2,
                           }}
                         />
@@ -153,7 +163,7 @@ export function TrafficChart({ series, days }: { series: string[]; days: InflowD
                 <p className="mb-1 font-semibold text-muted">{formatDay(active.day)}</p>
                 {series.map((s) => (
                   <p key={s} className="flex items-center gap-2">
-                    <span className="size-2 rounded-[2px]" style={{ background: SOURCE_COLORS[s] }} />
+                    <span className="size-2 rounded-[2px]" style={{ background: colors[s] }} />
                     <span className="text-muted">{s}</span>
                     <b className="ml-auto tabular-nums">{formatNumber(num(active, s))}</b>
                   </p>

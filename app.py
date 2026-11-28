@@ -29,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker
+from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, web_analytics
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -42,6 +42,7 @@ from lead_engine import campaigns
 
 _indiamart_sync = AutoSync()
 _reply_check = reply_tracker.AutoCheck()
+_web_refresh = web_analytics.AutoRefresh()
 
 
 @asynccontextmanager
@@ -52,9 +53,11 @@ async def lifespan(_app):
     _indiamart_sync.start()  # no-op unless INDIAMART_CRM_KEY is configured
     funnel.backfill_follow_ups()  # contacted leads always have a next step
     _reply_check.start()  # checks the outreach mailbox when Gmail is connected
+    _web_refresh.start()  # website / Google search data once the Google key is uploaded
     yield
     _indiamart_sync.stop()
     _reply_check.stop()
+    _web_refresh.stop()
 
 
 app = FastAPI(
@@ -486,6 +489,47 @@ def funnel_analytics(days: int = Query(default=30, ge=7, le=180)):
     report = funnel.funnel_report(days)
     report["replies"] = reply_tracker.status()
     return report
+
+
+@app.get("/analytics/website")
+def website_analytics():
+    """Website visitors (GA4) and Google search demand (Search Console), last ~4 months."""
+    return web_analytics.report()
+
+
+@app.post("/integrations/google-analytics/key")
+async def upload_google_key(file: UploadFile = File(...)):
+    """Store the Google Cloud service-account key (read-only GA4 + Search Console)."""
+    try:
+        info = web_analytics.save_key(await file.read())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"key": info, "message": "Key saved. Give this email Viewer access in GA4 and Search Console, then refresh."}
+
+
+@app.post("/integrations/google-analytics/refresh")
+def refresh_website_analytics():
+    try:
+        snapshot = web_analytics.refresh()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"errors": snapshot.get("errors", {}), "refreshed_at": snapshot.get("refreshed_at")}
+
+
+@app.post("/integrations/google-analytics/upload")
+async def upload_analytics_export(file: UploadFile = File(...)):
+    """GA4 Traffic acquisition CSV, or the Search Console Performance export (zip / CSV)."""
+    data = await file.read()
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large (max 20 MB)")
+    try:
+        result = await run_in_threadpool(web_analytics.import_upload, data, file.filename)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read the file: {exc}")
+    part = "Google Analytics" if result["part"] == "ga" else "Search Console"
+    return {"part": result["part"], "message": f"{part} data imported"}
 
 
 @app.get("/integrations/replies/status")

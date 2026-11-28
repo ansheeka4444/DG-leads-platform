@@ -32,6 +32,8 @@
   --chart-src-2: #f47230;
   --chart-src-3: #00b894;
   --chart-src-4: #f2a600;
+  --chart-src-5: #ee7fac;
+  --chart-src-6: #008a17;
   color-scheme: light;
 }
 
@@ -64,6 +66,8 @@
   --chart-src-2: #e76624;
   --chart-src-3: #00a888;
   --chart-src-4: #d28e05;
+  --chart-src-5: #e24d8b;
+  --chart-src-6: #0aac23;
   color-scheme: dark;
 }
 
