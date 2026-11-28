@@ -15,6 +15,29 @@ import { cn } from "./ui";
  * -> Ctrl+V into the caption -> Enter. Where the browser can hand files to the
  * WhatsApp app (phones, Chrome / Edge on Windows), one Share click does both.
  */
+/**
+ * Open the chat straight in the WhatsApp desktop / phone app (whatsapp://),
+ * skipping the wa.me web page. If no app takes over (not installed), fall
+ * back to WhatsApp Web's chat directly.
+ */
+export function openWhatsAppChat(number: string, text?: string) {
+  const query = `phone=${number}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
+  let left = false;
+  const onLeave = () => {
+    left = true;
+  };
+  window.addEventListener("blur", onLeave, { once: true });
+  document.addEventListener("visibilitychange", onLeave, { once: true });
+  const link = document.createElement("a");
+  link.href = `whatsapp://send?${query}`;
+  link.click();
+  window.setTimeout(() => {
+    window.removeEventListener("blur", onLeave);
+    document.removeEventListener("visibilitychange", onLeave);
+    if (!left && document.hasFocus()) window.open(`https://web.whatsapp.com/send?${query}`, "_blank", "noopener");
+  }, 2500);
+}
+
 export function WhatsAppBannerSend({
   number,
   banner,
@@ -40,14 +63,15 @@ export function WhatsAppBannerSend({
     const copied = banner ? await copyImageToClipboard(banner) : false;
     if (!copied) {
       // Clipboard blocked: fall back to the typed message, banner attached by hand.
-      window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+      openWhatsAppChat(number, text);
       toast("Copying images is blocked in this browser: the chat opened with the message, attach the banner manually", "error");
       onOpened();
       return;
     }
-    window.open(`https://wa.me/${number}`, "_blank", "noopener");
+    // Empty chat on purpose: typed text + a pasted banner go out as TWO messages.
+    openWhatsAppChat(number);
     setStep(1);
-    toast("Banner copied. In the chat press Ctrl+V: the banner appears with a caption box. Then click step 2 here.");
+    toast("Banner copied. In WhatsApp press Ctrl+V (do not type anything first): the banner opens with a caption box. Then click step 2 here.");
     onOpened();
   };
 
@@ -91,11 +115,18 @@ export function WhatsAppBannerSend({
           {step === 2 ? <Check size={15} /> : <ClipboardCopy size={15} />} 2. Copy message for the caption
         </button>
       </div>
-      <p className="flex items-start gap-1.5 text-[11px] text-muted">
-        <MessageCircle size={12} className="mt-0.5 shrink-0" />
-        In WhatsApp: <b>Ctrl+V</b> (banner + caption box) → step 2 → click the caption box, <b>Ctrl+V</b> → <b>Enter</b>. The customer
-        gets one message: the banner with your text under it.
-      </p>
+      <ol className="space-y-0.5 rounded-xl bg-surface-2 px-3 py-2 text-[11px] text-muted">
+        <li className="flex items-start gap-1.5">
+          <MessageCircle size={12} className="mt-0.5 shrink-0 text-brand" />
+          <span>
+            <b className="text-fg">One message, like email:</b> the WhatsApp app opens on this chat. Press <b>Ctrl+V</b> first (don&apos;t
+            type anything): the banner appears with a <b>caption box</b>.
+          </span>
+        </li>
+        <li className="pl-[18px]">
+          Click step 2, then click the caption box under the banner, <b>Ctrl+V</b>, <b>Enter</b>. Banner and text arrive together.
+        </li>
+      </ol>
     </div>
   );
 }
