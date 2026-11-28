@@ -28,7 +28,7 @@ import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import emailer, whatsapp
+from . import emailer, quickreply, whatsapp
 from .audiences import audience_label
 from .message_templates import get_template, resolve_banner
 from .messaging import build_lead_email, draft_for_lead, log_message, record_email_outcome
@@ -152,12 +152,13 @@ def recipient_email(lead):
 def _provider_status(channel):
     if channel == "whatsapp":
         status = whatsapp.get_provider_status()
-        return {"mode": status["mode"], "ready": status["ready"], "message": status["message"], "from": "WhatsApp Business"}
+        sender = "Dhampur Green WhatsApp (QuickReply)" if status["mode"] == "quickreply" else "WhatsApp Business"
+        return {"mode": status["mode"], "ready": status["ready"], "message": status["message"], "from": sender}
     return emailer.email_status()
 
 
 def _is_live(mode):
-    return mode in ("smtp", "real")
+    return mode in ("smtp", "real", "quickreply")
 
 
 def _not_a_buyer(lead):
@@ -396,7 +397,8 @@ class _WhatsAppSender:
     def __init__(self, created_by):
         self.created_by = created_by
         status = whatsapp.get_provider_status()
-        self.live = status["mode"] == "real"
+        self.mode = status["mode"]
+        self.live = status["mode"] in ("real", "quickreply")
         self._ready, self._message = status["ready"], status["message"]
         self._media = {}  # audience -> uploaded banner media id
 
@@ -411,6 +413,8 @@ class _WhatsAppSender:
     def send(self, lead, address, campaign_id):
         audience = lead["audience"]
         label = f"WhatsApp image template ({audience_label(audience, short=True)} banner)"
+        if self.mode == "quickreply":
+            return self._send_quickreply(lead, address, campaign_id)
         try:
             if audience not in self._media:
                 self._media[audience] = whatsapp.upload_media(resolve_banner(audience))["media_id"]
@@ -429,6 +433,23 @@ class _WhatsAppSender:
                 created_by=self.created_by,
             )
         return status
+
+    def _send_quickreply(self, lead, address, campaign_id):
+        """Approved template from the Dhampur Green number via QuickReply."""
+        audience = lead["audience"]
+        label = "WhatsApp template via QuickReply"
+        try:
+            result = quickreply.send_template(lead, address)
+        except Exception as exc:
+            log_message(lead["id"], "WHATSAPP", audience, address, label, None, "FAILED",
+                        error=str(exc)[:500], created_by=self.created_by, campaign_id=campaign_id)
+            raise
+        log_message(lead["id"], "WHATSAPP", audience, address, label, " | ".join(result["params"]), "SENT",
+                    provider_id=result.get("id"), created_by=self.created_by, campaign_id=campaign_id)
+        record_activity(lead["id"], "APPROACH", channel="WHATSAPP",
+                        notes=f"WhatsApp template sent to {result['to']} via QuickReply (campaign #{campaign_id})",
+                        created_by=self.created_by)
+        return "SENT"
 
 
 def run_campaign(campaign_id):

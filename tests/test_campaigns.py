@@ -46,6 +46,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(message_templates, "BANNER_DIR", tmp_path / "banners")
     monkeypatch.setattr(campaigns, "_launch", lambda target: target())  # run synchronously
     monkeypatch.setattr(campaigns, "_sleep", lambda seconds: None)
+    monkeypatch.setenv("WHATSAPP_MODE", "mock")  # never pick up a real provider from .env
     for var in ("EMAIL_MODE", "SMTP_USERNAME", "SMTP_PASSWORD", "EMAIL_BCC", "EMAIL_DAILY_LIMIT"):
         monkeypatch.delenv(var, raising=False)
     FakeSMTP.instances = []

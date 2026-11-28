@@ -630,3 +630,42 @@ export function useImportWebsiteEnquiries() {
     },
   });
 }
+
+export interface QuickReplyStatus {
+  provider: string;
+  configured: boolean;
+  ready: boolean;
+  missing: string[];
+  template_id: string;
+  params: string[];
+  message: string;
+}
+
+export function useQuickReplyStatus() {
+  return useQuery({
+    queryKey: ["quickreply"],
+    queryFn: ({ signal }) => getJSON<QuickReplyStatus>("/integrations/quickreply/status", signal),
+  });
+}
+
+export function useSaveQuickReply() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<Record<"secret_key" | "template_id" | "template_params" | "media_url" | "button_param", string>>) =>
+      postJSON<QuickReplyStatus>("/integrations/quickreply/settings", body),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["quickreply"] }),
+  });
+}
+
+export function useSendWhatsApp() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ leadId, createdBy }: { leadId: number; createdBy?: string }) =>
+      postJSON<{ status: string; id: string; to: string }>(`/leads/${leadId}/whatsapp/send`, { created_by: createdBy || null }),
+    onSuccess: (_d, v) => {
+      void client.invalidateQueries({ queryKey: ["lead", v.leadId] });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["outreach", v.leadId] });
+    },
+  });
+}

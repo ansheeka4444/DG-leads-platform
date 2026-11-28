@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from lead_engine.export import export_leads_csv, export_leads_excel
 
-from fastapi import FastAPI, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -29,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics, inbox_leads
+from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics, inbox_leads, quickreply
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -489,6 +489,73 @@ def funnel_analytics(days: int = Query(default=30, ge=7, le=180)):
     report = funnel.funnel_report(days)
     report["replies"] = reply_tracker.status()
     return report
+
+
+@app.get("/integrations/quickreply/status")
+def quickreply_status():
+    return quickreply.status()
+
+
+class QuickReplySettings(BaseModel):
+    secret_key: Optional[str] = Field(default=None, max_length=200)
+    template_id: Optional[str] = Field(default=None, max_length=100)
+    template_params: Optional[str] = Field(default=None, max_length=300)
+    media_url: Optional[str] = Field(default=None, max_length=500)
+    button_param: Optional[str] = Field(default=None, max_length=200)
+
+
+@app.post("/integrations/quickreply/settings")
+def save_quickreply_settings(settings: QuickReplySettings):
+    """Store QuickReply credentials / template in .env (git-ignored)."""
+    from lead_engine.emailer import _write_env
+
+    mapping = {
+        "QUICKREPLY_SECRET_KEY": settings.secret_key, "QUICKREPLY_TEMPLATE_ID": settings.template_id,
+        "QUICKREPLY_TEMPLATE_PARAMS": settings.template_params, "QUICKREPLY_MEDIA_URL": settings.media_url,
+        "QUICKREPLY_BUTTON_PARAM": settings.button_param,
+    }
+    values = {k: v.strip() for k, v in mapping.items() if v is not None}
+    if values:
+        _write_env(values)
+    return quickreply.status()
+
+
+class WhatsAppSendRequest(BaseModel):
+    phone: Optional[str] = Field(default=None, max_length=30)
+    created_by: Optional[str] = Field(default=None, max_length=80)
+
+
+@app.post("/leads/{lead_id}/whatsapp/send")
+def send_whatsapp_to_lead(lead_id: int, request: WhatsAppSendRequest):
+    """Send the approved template to one lead through QuickReply (user-clicked)."""
+    from lead_engine.messaging import log_message
+
+    lead = get_lead_by_id(lead_id)
+    if lead is None:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    to = request.phone or lead.get("whatsapp_number") or lead.get("contact_phone") or lead.get("phone")
+    try:
+        result = quickreply.send_template(lead, to)
+    except quickreply.QuickReplyError as exc:
+        log_message(lead_id, "WHATSAPP", lead.get("audience"), to, "WhatsApp template via QuickReply", None,
+                    "FAILED", error=str(exc)[:500], created_by=request.created_by)
+        raise HTTPException(status_code=400, detail=str(exc))
+    log_message(lead_id, "WHATSAPP", lead.get("audience"), result["to"], "WhatsApp template via QuickReply",
+                " | ".join(result["params"]), "SENT", provider_id=result.get("id"), created_by=request.created_by)
+    outreach.record_activity(lead_id, "APPROACH", channel="WHATSAPP",
+                             notes=f"WhatsApp template sent to {result['to']} via QuickReply",
+                             created_by=request.created_by)
+    return result
+
+
+@app.post("/integrations/quickreply/webhook")
+async def quickreply_webhook(request: Request, token: str = Query(default="")):
+    """QuickReply delivery events (SENT / DELIVERED / READ) and customer replies."""
+    expected = quickreply.config()["webhook_token"]
+    if not expected or token != expected:
+        raise HTTPException(status_code=403, detail="Invalid webhook token")
+    payload = await request.json()
+    return quickreply.handle_webhook(payload if isinstance(payload, dict) else {})
 
 
 @app.get("/integrations/rocketreach/status")

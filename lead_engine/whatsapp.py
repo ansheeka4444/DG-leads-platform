@@ -1,4 +1,4 @@
-﻿import hashlib
+import hashlib
 import mimetypes
 import os
 from pathlib import Path
@@ -23,7 +23,9 @@ REQUEST_TIMEOUT = 30
 
 def get_whatsapp_config():
     return {
-        "mode": os.getenv("WHATSAPP_MODE", "mock").strip().lower(),
+        # QuickReply is used automatically once its client ID is in .env.
+        "mode": (os.getenv("WHATSAPP_MODE", "").strip().lower()
+                 or ("quickreply" if os.getenv("QUICKREPLY_CLIENT_ID", "").strip() else "mock")),
         "access_token": os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip(),
         "phone_number_id": os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip(),
         "business_account_id": os.getenv(
@@ -44,6 +46,12 @@ def get_whatsapp_config():
 def get_provider_status():
     config = get_whatsapp_config()
     mode = config["mode"]
+
+    if mode == "quickreply":
+        from . import quickreply
+
+        st = quickreply.status()
+        return {"mode": "quickreply", "ready": st["ready"], "message": st["message"]}
 
     if mode not in ("mock", "real"):
         return {

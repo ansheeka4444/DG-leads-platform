@@ -14,6 +14,7 @@ import {
 import type { MessageTemplate } from "@/lib/types";
 import { useDebouncedCallback } from "@/lib/use-url-state";
 import { GmailConnect } from "@/components/gmail-connect";
+import { QuickReplyConnect } from "@/components/quickreply-connect";
 import { useToast } from "@/components/toast";
 import { cn, PageHeader } from "@/components/ui";
 
@@ -218,6 +219,7 @@ export default function TemplatesPage() {
 
       <div className="mb-5">
         <GmailConnect />
+        <QuickReplyConnect />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[260px_1fr]">

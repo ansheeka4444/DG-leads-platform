@@ -2,7 +2,7 @@
 
 import { ClipboardCopy, MessageCircle, Share2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { apiUrl, useDraft, useOutreachStatus } from "@/lib/api";
+import { apiUrl, useDraft, useOutreachStatus, useQuickReplyStatus, useSendWhatsApp } from "@/lib/api";
 import { canShareFiles, copyImageToClipboard, copyText, shareImageWithText } from "@/lib/clipboard";
 import type { Lead } from "@/lib/types";
 import { useToast } from "./toast";
@@ -34,6 +34,8 @@ export function WhatsAppShare({
   const dialog = useRef<HTMLDialogElement>(null);
   const toast = useToast();
   const status = useOutreachStatus();
+  const quickReply = useQuickReplyStatus();
+  const sendNow = useSendWhatsApp();
   const [audience, setAudience] = useState<string | null>(null);
   const [sender, setSender] = useState("");
   const [text, setText] = useState("");
@@ -73,6 +75,22 @@ export function WhatsAppShare({
         : "Chat opened with your message — copying the banner is blocked here, attach it from the Templates page",
     );
     onOpened();
+  };
+
+  const sendViaQuickReply = () => {
+    if (!number) return toast("This lead has no WhatsApp-capable mobile number", "error");
+    if (!window.confirm(`Send the approved WhatsApp template to +${number} from the Dhampur Green number? This uses your QuickReply balance.`)) return;
+    sendNow.mutate(
+      { leadId: lead.id, createdBy: sender },
+      {
+        onSuccess: (r) => {
+          toast(`WhatsApp sent to ${r.to} from the Dhampur Green number`);
+          onOpened();
+          onClose();
+        },
+        onError: (e) => toast(e.message, "error"),
+      },
+    );
   };
 
   const shareSheet = async () => {
@@ -146,9 +164,19 @@ export function WhatsAppShare({
             <Share2 size={15} /> Share…
           </button>
         )}
-        <button type="button" className="btn-primary" onClick={() => void openChat()} disabled={!draft.data || !number}>
+        <button
+          type="button"
+          className={quickReply.data?.ready ? "btn-ghost" : "btn-primary"}
+          onClick={() => void openChat()}
+          disabled={!draft.data || !number}
+        >
           <MessageCircle size={15} /> Copy banner &amp; open chat
         </button>
+        {quickReply.data?.ready && (
+          <button type="button" className="btn-primary" onClick={sendViaQuickReply} disabled={!number || sendNow.isPending}>
+            <MessageCircle size={15} /> {sendNow.isPending ? "Sending…" : "Send now (approved template)"}
+          </button>
+        )}
       </footer>
     </dialog>
   );
