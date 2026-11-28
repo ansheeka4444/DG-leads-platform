@@ -25,7 +25,7 @@ from datetime import datetime
 from .discovery_state import create_discovery_job, init_discovery_state, update_discovery_job
 from .enrichment import EnrichmentService
 from .models import Lead
-from .storage import get_connection, init_storage, save_contact_evidence, upsert_lead
+from .storage import get_connection, init_storage, refresh_size_scores, save_contact_evidence, upsert_lead
 
 
 CANDIDATE_SQL = """
@@ -149,6 +149,7 @@ def run_reach_enrichment(limit=None, workers=6, job_id=None, mode="contacts"):
         f"{stats['mention_dhampur']} mention Dhampur"
     )
     log(summary)
+    refresh_size_scores()
     update_discovery_job(job_id, status="COMPLETED", error_message=summary)
     return stats
 

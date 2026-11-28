@@ -8,6 +8,7 @@ from .config import DB_PATH
 from .audiences import audience_label
 from .scoring import as_list, qualify_buyer
 from .segments import annotate, register_sql_functions, whatsapp_number
+from .size import BIG_MIN_FIT, BIG_THRESHOLD
 
 
 CREATE_TABLE = """
@@ -237,6 +238,13 @@ def init_storage():
             "whatsapp": "TEXT DEFAULT ''",
             # When the website was last read for product signals.
             "web_checked_at": "TEXT",
+            # Buyer size ("big leads"), see lead_engine/size.py.
+            "branch_count": "INTEGER DEFAULT 1",
+            "size_score": "INTEGER DEFAULT 0",
+            "size_reasons": "TEXT DEFAULT '[]'",
+            # Google Maps popularity (leads found through the Places API).
+            "review_count": "INTEGER DEFAULT 0",
+            "rating": "REAL",
         }
 
         for column, definition in buyer_fit_migrations.items():
@@ -276,6 +284,12 @@ def init_storage():
             CREATE INDEX IF NOT EXISTS
             idx_contact_recovery_ingredient
             ON contact_recovery(ingredient_user, buyer_fit_score)
+        """)
+
+        con.execute("""
+            CREATE INDEX IF NOT EXISTS
+            idx_contact_recovery_size
+            ON contact_recovery(size_score, buyer_fit_score)
         """)
 
         con.execute("""
@@ -556,6 +570,14 @@ def _refresh_after_upsert(con, lead_id, values):
         refresh_buyer_fit(con, row, values.get("web_signals"), values.get("whatsapp"), on_save=True)
 
 
+def refresh_size_scores():
+    """Recompute chain size / big-buyer scores for every lead (a few seconds)."""
+    from .size import update_size_scores
+
+    with get_connection() as con:
+        return update_size_scores(con)
+
+
 def upsert_lead(lead, social_links=None):
     now = datetime.now(timezone.utc).isoformat()
 
@@ -657,7 +679,7 @@ def _build_filters(
     segment=None, state=None, city_name=None,
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
     stage=None, outcome=None, reachable=None, audience=None, origin=None,
-    ingredient_user=None, prefix="",
+    ingredient_user=None, big=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
@@ -688,6 +710,13 @@ def _build_filters(
             f"(COALESCE({prefix}phone, '') <> '' OR COALESCE({prefix}email, '') <> '')"
         )
         clauses.append(contact if has_contact else f"NOT {contact}")
+
+    if big is not None:
+        big_sql = (
+            f"(COALESCE({prefix}size_score, 0) >= {BIG_THRESHOLD} "
+            f"AND COALESCE({prefix}buyer_fit_score, 0) >= {BIG_MIN_FIT})"
+        )
+        clauses.append(big_sql if big else f"NOT {big_sql}")
 
     if ingredient_user is not None:
         clauses.append(f"COALESCE({prefix}ingredient_user, 0) = ?")
@@ -753,12 +782,14 @@ def _build_filters(
 
 def _decode_lead(row):
     item = dict(row)
-    for field in ("contact_source_urls", "social_links", "buyer_fit_keywords", "buyer_fit_reasons", "web_signals"):
+    for field in ("contact_source_urls", "social_links", "buyer_fit_keywords", "buyer_fit_reasons", "web_signals", "size_reasons"):
         try:
             item[field] = json.loads(item[field] or "[]")
         except (TypeError, ValueError):
             item[field] = []
     item["ingredient_user"] = bool(item.get("ingredient_user"))
+    item["big_buyer"] = (item.get("size_score") or 0) >= BIG_THRESHOLD and (
+        item.get("buyer_fit_score") or 0) >= BIG_MIN_FIT
     if "reach_score" in item:
         item["whatsapp_number"] = (
             whatsapp_number(item.get("contact_phone"))
@@ -817,6 +848,7 @@ LEAD_SELECT = f"""
 SORT_ORDERS = {
     "score": "l.score DESC, l.updated_at DESC, l.id DESC",
     "fit": "COALESCE(l.buyer_fit_score, 0) DESC, l.score DESC, l.id DESC",
+    "big": "COALESCE(l.size_score, 0) DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
     "reach": "reach_score DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
     "contacted": "o.last_contacted_at IS NULL, o.last_contacted_at DESC, l.id DESC",
     "followup": "o.next_follow_up IS NULL, o.next_follow_up ASC, COALESCE(l.buyer_fit_score, 0) DESC",
@@ -891,7 +923,9 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
                             THEN 1 ELSE 0 END) AS medium_fit,
                    SUM(CASE WHEN lead_is_mobile(phone) = 1 OR COALESCE(whatsapp, '') <> ''
                             THEN 1 ELSE 0 END) AS with_whatsapp,
-                   SUM(COALESCE(ingredient_user, 0)) AS ingredient_users
+                   SUM(COALESCE(ingredient_user, 0)) AS ingredient_users,
+                   SUM(CASE WHEN COALESCE(size_score, 0) >= 40 AND COALESCE(buyer_fit_score, 0) >= 35
+                            THEN 1 ELSE 0 END) AS big_buyers
             FROM contact_recovery WHERE 1=1 {where}
             GROUP BY segment
             """,
@@ -938,7 +972,7 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
 
     segments = {
         name: {"total": 0, "with_contact": 0, "high_fit": 0, "medium_fit": 0, "with_whatsapp": 0,
-               "ingredient_users": 0}
+               "ingredient_users": 0, "big_buyers": 0}
         for name in ("B2B", "B2C")
     }
     for row in segment_rows:
@@ -949,6 +983,7 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
             "medium_fit": row["medium_fit"] or 0,
             "with_whatsapp": row["with_whatsapp"] or 0,
             "ingredient_users": row["ingredient_users"] or 0,
+            "big_buyers": row["big_buyers"] or 0,
         }
 
     return {

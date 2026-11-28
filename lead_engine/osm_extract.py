@@ -41,7 +41,7 @@ from .models import Lead
 from .normalization import normalize_email, normalize_phone, normalize_text, normalize_website
 from .pipeline import osm_category
 from .scoring import HOT_THRESHOLD, qualify_buyer, score_lead
-from .storage import bulk_upsert_leads, init_storage, save_contact_evidence, upsert_lead
+from .storage import bulk_upsert_leads, init_storage, refresh_size_scores, save_contact_evidence, upsert_lead
 
 
 CACHE_DIR = Path(
@@ -483,6 +483,8 @@ def run_india_import(
             crawled, evidence = _crawl_hot_leads(all_leads, crawl_limit, workers, report)
             report(evidence=evidence)
 
+        if save:
+            refresh_size_scores()
         tiers = Counter(l.buyer_fit_tier for l in all_leads)
         summary = (
             f"{total} leads from {len(by_state)} states/UTs and "
