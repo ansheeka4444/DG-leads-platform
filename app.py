@@ -29,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics, inbox_leads, quickreply
+from lead_engine import discovery_state, funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics, inbox_leads, quickreply
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -50,6 +50,7 @@ async def lifespan(_app):
     init_storage()
     init_whatsapp_storage()
     campaigns.mark_interrupted()  # campaigns cut short by a restart
+    discovery_state.mark_interrupted_jobs()  # discovery jobs too, or they block the buttons forever
     _indiamart_sync.start()  # no-op unless INDIAMART_CRM_KEY is configured
     funnel.backfill_follow_ups()  # contacted leads always have a next step
     _reply_check.start()  # checks the outreach mailbox when Gmail is connected
@@ -343,9 +344,15 @@ class HotDiscoveryRequest(BaseModel):
     force: bool = False
 
 
+HOT_CRAWL_LIMIT = 600
+
+
 def execute_hot_discovery(job_id, state, limit, force):
+    """Hot-lead refresh: re-read the local India map data (minutes, not hours of
+    one-city-at-a-time public server queries), then crawl websites for phone /
+    email of the hottest leads that have none."""
     try:
-        run_hot_discovery(state=state, limit=limit, force=force, job_id=job_id)
+        osm_extract.run_india_import(state=state, include_horeca=False, crawl_limit=HOT_CRAWL_LIMIT, job_id=job_id)
     except Exception as exc:
         try:
             update_discovery_job(job_id, status="FAILED", error_message=f"{type(exc).__name__}: {exc}")
@@ -365,9 +372,9 @@ def start_hot_discovery(request: HotDiscoveryRequest, background_tasks: Backgrou
         if state is None:
             raise HTTPException(status_code=400, detail="Invalid state or UT")
 
-    total = sum(len(batch) for batch in get_location_batches(batch_size=50, state=state))
-    if request.limit:
-        total = min(total, request.limit)
+    if any(job["status"] in ("PENDING", "RUNNING") for job in list_discovery_jobs(20)):
+        raise HTTPException(status_code=409, detail="Another discovery job is running")
+    total = 1 if state else len(get_states())  # progress counts states
 
     init_storage()
     job_id = create_discovery_job(
@@ -741,6 +748,13 @@ async def import_lead_list(
         return await run_in_threadpool(list_import.import_file, data, file.filename, source, created_by)
     except list_import.ImportError_ as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/discovery/jobs/{job_id}/cancel")
+def cancel_discovery_job(job_id: str):
+    if not discovery_state.cancel_job(job_id):
+        raise HTTPException(status_code=404, detail="No running job with that id")
+    return {"ok": True}
 
 
 @app.get("/discovery/jobs")

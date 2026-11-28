@@ -14,7 +14,7 @@ import {
 import { InboundSources } from "@/components/inbound-sources";
 import { GoogleMapsCard, ImportListCard } from "@/components/lead-sources";
 import { RocketReachCard } from "@/components/decision-makers";
-import { JobCard } from "@/components/job-card";
+import { JobCard, jobTitle } from "@/components/job-card";
 import { useToast } from "@/components/toast";
 import { EmptyState, PageHeader } from "@/components/ui";
 
@@ -38,7 +38,7 @@ export default function DiscoveryPage() {
   const startSignals = useStartWebSignals();
   const [signalLimit, setSignalLimit] = useState("300");
   const [scope, setScope] = useState("");
-  const [force, setForce] = useState(false);
+  const [showOld, setShowOld] = useState(false);
   const [location, setLocation] = useState("");
   const [importScope, setImportScope] = useState("");
   const [horeca, setHoreca] = useState(false);
@@ -66,9 +66,9 @@ export default function DiscoveryPage() {
 
   const launchHot = () =>
     startHot.mutate(
-      { state: scope || null, force },
+      { state: scope || null, force: false },
       {
-        onSuccess: (job) => toast(`Hot-lead sweep started for ${job.state} (${job.total_locations} cities)`),
+        onSuccess: (job) => toast(`Hot-lead refresh started for ${job.state === "ALL INDIA" ? "all of India" : job.state}`),
         onError: (error) => toast(error.message, "error"),
       },
     );
@@ -174,12 +174,12 @@ export default function DiscoveryPage() {
           <section className="card overflow-hidden">
             <div className="relative border-b border-border bg-gradient-to-br from-hot-soft via-surface to-brand-soft p-5 sm:p-6">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-hot px-2.5 py-1 text-[11px] font-bold text-white">
-                <Flame size={12} /> Live city search
+                <Flame size={12} /> Fast · about 5–15 minutes
               </span>
-              <h2 className="mt-3 font-display text-xl font-extrabold">Hot-lead sweep</h2>
+              <h2 className="mt-3 font-display text-xl font-extrabold">Hot-lead refresh</h2>
               <p className="mt-1 max-w-xl text-sm text-muted">
-                One focused search per city for high-consumption buyers. Every lead is scored instantly, and websites are crawled only for hot
-                leads that are missing a phone or email — about 1 minute per city instead of hours.
+                Re-reads the India business map saved on this computer (no slow city-by-city searching), re-scores every buyer, then visits
+                the websites of up to 600 hot leads that still have no phone or email to find them.
               </p>
               <ul className="mt-4 flex flex-wrap gap-1.5">
                 {HOT_SOURCES.map((s) => (
@@ -195,7 +195,7 @@ export default function DiscoveryPage() {
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-bold text-muted">Coverage</span>
                   <select className="field" value={scope} onChange={(e) => setScope(e.target.value)}>
-                    <option value="">All India · {states.data?.total_locations ?? "…"} cities</option>
+                    <option value="">All India · 36 states &amp; UTs</option>
                     {stateList.map((s) => (
                       <option key={s} value={s}>
                         {s}
@@ -203,14 +203,10 @@ export default function DiscoveryPage() {
                     ))}
                   </select>
                 </label>
-                <label className="flex items-center gap-2 text-sm text-muted">
-                  <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} className="size-4 accent-[var(--brand)]" />
-                  Re-scan cities that were already swept
-                </label>
               </div>
               <button type="button" className="btn-primary h-11 px-5" disabled={startHot.isPending || Boolean(running)} onClick={launchHot}>
                 {startHot.isPending ? <Loader2 size={16} className="animate-spin" /> : <Rocket size={16} />}
-                {running ? "A sweep is running" : "Start sweep"}
+                {running ? "Wait: a job is running" : "Start refresh"}
               </button>
             </div>
           </section>
@@ -264,7 +260,15 @@ export default function DiscoveryPage() {
 
         <section className="card h-fit p-5 sm:p-6">
           <h2 className="font-display text-base font-bold">Discovery jobs</h2>
-          <p className="mt-1 text-xs text-muted">Progress updates automatically while a job runs.</p>
+          <p className="mt-1 text-xs text-muted">
+            {running ? (
+              <>
+                Running now: <b className="text-fg">{jobTitle(running)}</b>. New jobs can start when it finishes.
+              </>
+            ) : (
+              "No job running. Progress updates automatically while one runs."
+            )}
+          </p>
           <div className="mt-4 space-y-3">
             {jobs.isPending &&
               Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton h-28 rounded-2xl" />)}
@@ -273,7 +277,12 @@ export default function DiscoveryPage() {
                 <p className="text-sm text-muted">Start a hot-lead sweep to find buyers.</p>
               </EmptyState>
             )}
-            {jobs.data?.items.map((job) => <JobCard key={job.job_id} job={job} />)}
+            {(showOld ? jobs.data?.items : jobs.data?.items.slice(0, 4))?.map((job) => <JobCard key={job.job_id} job={job} />)}
+            {(jobs.data?.items.length ?? 0) > 4 && (
+              <button type="button" className="btn-ghost w-full justify-center text-xs" onClick={() => setShowOld((v) => !v)}>
+                {showOld ? "Show fewer" : `Show ${(jobs.data?.items.length ?? 0) - 4} older jobs`}
+              </button>
+            )}
           </div>
         </section>
       </div>

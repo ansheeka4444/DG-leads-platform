@@ -355,3 +355,36 @@ def list_discovery_jobs(limit=10):
             item["failed_locations"] = []
         jobs.append(item)
     return jobs
+
+
+
+def mark_interrupted_jobs():
+    """Jobs left RUNNING / PENDING by a dashboard restart can never finish
+    (they ran inside the old server process): close them so new jobs can start."""
+    _ensure_discovery_jobs()
+    from datetime import datetime, timezone
+
+    with get_connection() as con:
+        cur = con.execute(
+            "UPDATE discovery_jobs SET status = 'INTERRUPTED', "
+            "error_message = 'Stopped because the dashboard restarted. Start it again; finished work is kept.', "
+            "completed_at = ?, updated_at = ? WHERE status IN ('RUNNING', 'PENDING')",
+            (datetime.now(timezone.utc).isoformat(),) * 2,
+        )
+        con.commit()
+        return cur.rowcount
+
+
+def cancel_job(job_id):
+    """Close a stalled job (its worker is gone) so it stops blocking new jobs."""
+    _ensure_discovery_jobs()
+    from datetime import datetime, timezone
+
+    with get_connection() as con:
+        cur = con.execute(
+            "UPDATE discovery_jobs SET status = 'CANCELLED', error_message = 'Stopped from the dashboard', "
+            "completed_at = ?, updated_at = ? WHERE job_id = ? AND status IN ('RUNNING', 'PENDING')",
+            (datetime.now(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat(), job_id),
+        )
+        con.commit()
+        return cur.rowcount

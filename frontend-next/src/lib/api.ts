@@ -130,7 +130,20 @@ export function useHealth() {
   });
 }
 
-const isActive = (job: DiscoveryJob) => job.status === "RUNNING" || job.status === "PENDING";
+/** A RUNNING job that has not updated for 20 minutes lost its worker (e.g. a restart). */
+const STALL_MS = 20 * 60 * 1000;
+const isStalled = (job: DiscoveryJob) =>
+  (job.status === "RUNNING" || job.status === "PENDING") && Date.now() - Date.parse(job.updated_at) > STALL_MS;
+const isActive = (job: DiscoveryJob) => (job.status === "RUNNING" || job.status === "PENDING") && !isStalled(job);
+export { isStalled as isJobStalled };
+
+export function useCancelJob() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId: string) => postJSON<{ ok: boolean }>(`/discovery/jobs/${jobId}/cancel`, {}),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+}
 
 export function useJobs(limit = 8) {
   return useQuery({

@@ -102,6 +102,22 @@ def test_hot_run_endpoint_validates_state(db, monkeypatch):
         response = client.post("/discovery/hot-run", json={"state": "bihar", "limit": 3})
         assert response.status_code == 202
         body = response.json()
-        assert body["state"] == "Bihar" and body["total_locations"] == 3
+        assert body["state"] == "Bihar" and body["total_locations"] == 1  # progress counts states now
         jobs = client.get("/discovery/jobs").json()["items"]
         assert jobs[0]["job_id"] == body["job_id"]
+
+
+def test_restart_closes_running_jobs_and_cancel(db):
+    from lead_engine import discovery_state
+    from lead_engine.discovery_state import create_discovery_job, get_discovery_job, update_discovery_job
+
+    ghost = create_discovery_job(state="HOT: ALL INDIA", batch_size=36, batch_index=1, total_locations=36)
+    update_discovery_job(ghost, status="RUNNING")
+    with TestClient(api.app) as client:  # startup = dashboard restart
+        assert get_discovery_job(ghost)["status"] == "INTERRUPTED"
+        stuck = create_discovery_job(state="ENRICH: x", batch_size=1, batch_index=1, total_locations=1)
+        update_discovery_job(stuck, status="RUNNING")
+        assert client.post(f"/discovery/jobs/{stuck}/cancel").json() == {"ok": True}
+        assert get_discovery_job(stuck)["status"] == "CANCELLED"
+        assert client.post(f"/discovery/jobs/{stuck}/cancel").status_code == 404
+    assert discovery_state.mark_interrupted_jobs() == 0
