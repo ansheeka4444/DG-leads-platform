@@ -107,9 +107,40 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
               required
             />
           </div>
-          <button type="submit" className="btn-primary w-full justify-center" disabled={connect.isPending || !password.trim()}>
+          {(() => {
+            const letters = password.replace(/\s/g, "");
+            const valid = /^[A-Za-z]{16}$/.test(letters);
+            if (!letters) return null;
+            return (
+              <p className={cn("text-[11px]", valid ? "text-brand" : "text-hot")}>
+                {valid
+                  ? "✓ Looks like an App Password (16 letters)"
+                  : `${letters.length} characters: this looks like the normal Google password. Paste the 16-letter App Password instead.`}
+              </p>
+            );
+          })()}
+          <button
+            type="submit"
+            className="btn-primary w-full justify-center"
+            disabled={connect.isPending || !/^[A-Za-z]{16}$/.test(password.replace(/\s/g, ""))}
+          >
             {connect.isPending ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Connect {box.label}
           </button>
+          <a
+            href={`https://myaccount.google.com/apppasswords?authuser=${encodeURIComponent(username || box.address)}`}
+            target="_blank"
+            rel="noopener"
+            className="btn-ghost w-full justify-center text-xs"
+          >
+            <KeyRound size={13} /> Get the App Password for {username || box.address}
+            <ExternalLink size={11} />
+          </a>
+          <ol className="list-decimal space-y-0.5 pl-4 text-[11px] text-muted">
+            <li>The button opens Google as {username || box.address}. Sign in with its normal password if asked.</li>
+            <li>If Google asks, turn on 2-Step Verification first (Security page).</li>
+            <li>Type “Dhampur leads”, click Create, and copy the 16-letter code shown in the yellow box.</li>
+            <li>Paste that code above (spaces are fine) and click Connect.</li>
+          </ol>
         </form>
       )}
     </article>
