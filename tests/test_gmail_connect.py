@@ -174,3 +174,40 @@ def test_three_mailboxes_split_campaign(tmp_path, monkeypatch):
         p = client.post("/campaigns/preview",
                         json={"filters": {}, "channel": "email", "sender": "horeca", "skip_already_emailed": False}).json()
         assert [s["account"] for s in p["by_sender"]] == ["horeca"]
+
+
+
+def test_gmail_closing_the_connection_means_wrong_login(monkeypatch):
+    """Gmail drops the connection on a bad login: explain it as a login problem."""
+    import smtplib
+
+    import pytest
+
+    from lead_engine import emailer
+
+    class Dropping:
+        def __init__(self, *a, **k):
+            pass
+
+        def starttls(self, **k):
+            pass
+
+        def login(self, user, password):
+            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(emailer.smtplib, "SMTP", Dropping)
+    with pytest.raises(ValueError, match="App Password"):
+        emailer.verify_gmail_login("horeca2@dhampurgreen.com", "abcdefghijklmnop")
+
+
+def test_normal_password_is_rejected_before_contacting_gmail(monkeypatch):
+    import pytest
+
+    from lead_engine import emailer
+
+    monkeypatch.setattr(emailer, "verify_gmail_login", lambda u, p: (_ for _ in ()).throw(AssertionError("called")))
+    with pytest.raises(ValueError, match="12 characters"):
+        emailer.connect_gmail("horeca2@dhampurgreen.com", "MyPass@12345", account="horeca2")

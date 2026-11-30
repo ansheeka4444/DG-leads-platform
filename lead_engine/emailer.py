@@ -208,20 +208,34 @@ def _write_env(values):
         os.environ[key] = value
 
 
+LOGIN_REJECTED = (
+    "Gmail did not accept this login for {user}. Use that mailbox's 16-letter App Password, not its normal Google "
+    "password: sign in to Google as {user}, turn on 2-Step Verification, then create one at "
+    "myaccount.google.com/apppasswords. If App passwords is missing, the Google Workspace admin must allow it "
+    "for this user, and the address must be a real mailbox (not only a group or alias)."
+)
+
+
 def verify_gmail_login(username, password):
     """Log in to Gmail SMTP without sending anything. Raises ValueError with a helpful hint."""
     context = ssl.create_default_context()
     try:
-        with smtplib.SMTP(GMAIL_HOST, GMAIL_PORT, timeout=30) as smtp:
-            smtp.starttls(context=context)
-            smtp.login(username, password)
-    except smtplib.SMTPAuthenticationError as exc:
-        raise ValueError(
-            "Gmail did not accept this login. Use a 16-letter App Password (not the normal Gmail password); "
-            "2-Step Verification must be on for the account, and a Workspace admin must allow App Passwords."
-        ) from exc
+        smtp = smtplib.SMTP(GMAIL_HOST, GMAIL_PORT, timeout=30)
+    except OSError as exc:
+        raise ValueError(f"Could not reach Gmail (check the internet connection): {exc}") from exc
+    try:
+        smtp.starttls(context=context)
+        smtp.login(username, password)
+    except (smtplib.SMTPAuthenticationError, smtplib.SMTPServerDisconnected) as exc:
+        # Gmail now often just closes the connection on a wrong login instead of replying 535.
+        raise ValueError(LOGIN_REJECTED.format(user=username)) from exc
     except (OSError, smtplib.SMTPException) as exc:
         raise ValueError(f"Could not reach Gmail: {exc}") from exc
+    finally:
+        try:
+            smtp.quit()
+        except Exception:
+            pass
 
 
 def connect_gmail(username, password, from_name="Team Dhampur Green", account=DEFAULT_ACCOUNT):
@@ -231,8 +245,12 @@ def connect_gmail(username, password, from_name="Team Dhampur Green", account=DE
     password = "".join((password or "").split())  # app passwords are shown with spaces
     if not is_valid_email(username):
         raise ValueError("Enter the Gmail / Google Workspace address, e.g. care@dhampurgreen.com")
-    if len(password) < 8:
-        raise ValueError("Paste the 16-letter App Password")
+    if not re.fullmatch(r"[A-Za-z]{16}", password):
+        raise ValueError(
+            f"That is not an App Password ({len(password)} characters). Gmail App Passwords are exactly 16 letters, "
+            f"shown as 4 groups of 4 (for example 'abcd efgh ijkl mnop'). Create one for {username} at "
+            "myaccount.google.com/apppasswords while signed in as that mailbox."
+        )
     verify_gmail_login(username, password)
     _write_env({
         "EMAIL_MODE": "smtp",
