@@ -195,7 +195,7 @@ def test_email_validation_and_missing_smtp_config(client, monkeypatch):
     assert bad.status_code == 422
     monkeypatch.setenv("EMAIL_MODE", "smtp")
     status = client.get("/outreach/status").json()["email"]
-    assert status["ready"] is False and "SMTP_USERNAME" in status["message"]
+    assert status["ready"] is False and "not connected" in status["message"]
     failed = client.post(f"/leads/{lead_id}/email", json={"to": "a@b.example", "subject": "Hello", "body": "Long enough body"})
     assert failed.status_code == 502
     assert client.get(f"/leads/{lead_id}/messages").json()["items"][0]["status"] == "FAILED"

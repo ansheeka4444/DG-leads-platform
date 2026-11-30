@@ -48,14 +48,17 @@ def preview_html(audience, body):
 
 
 def log_message(lead_id, channel, audience, recipient, subject, body, status,
-                error=None, provider_id=None, created_by=None, campaign_id=None):
+                error=None, provider_id=None, created_by=None, campaign_id=None, sender=None):
     init_storage()
+    if sender is None and channel == "EMAIL":
+        sender = emailer.DEFAULT_ACCOUNT
     with get_connection() as con:
         con.execute(
             "INSERT INTO outreach_messages (lead_id, channel, audience, recipient, subject, body, status, "
-            "error, provider_id, created_by, created_at, campaign_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "error, provider_id, created_by, created_at, campaign_id, sender) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (lead_id, channel, audience, recipient, subject, body, status, error, provider_id, created_by,
-             datetime.now(timezone.utc).isoformat(), campaign_id),
+             datetime.now(timezone.utc).isoformat(), campaign_id, sender),
         )
         con.commit()
 
@@ -85,7 +88,7 @@ def record_email_outcome(lead_id, to, subject, audience, status, created_by=None
     )
 
 
-def send_lead_email(lead_id, to, subject, body, audience=None, created_by=None):
+def send_lead_email(lead_id, to, subject, body, audience=None, created_by=None, sender=None):
     lead = get_lead_by_id(lead_id)
     if lead is None:
         raise LookupError("Lead not found")
@@ -98,13 +101,16 @@ def send_lead_email(lead_id, to, subject, body, audience=None, created_by=None):
     key = audience if audience in AUDIENCES else lead["audience"]
     message = build_lead_email(to, subject, body, key)
 
+    sender = emailer.account_key(sender)
     try:
-        result = emailer.deliver(message, lead_id=lead_id)
+        result = emailer.deliver(message, lead_id=lead_id, account=sender)
     except Exception as exc:
-        log_message(lead_id, "EMAIL", key, to, subject, body, "FAILED", error=str(exc)[:500], created_by=created_by)
+        log_message(lead_id, "EMAIL", key, to, subject, body, "FAILED", error=str(exc)[:500], created_by=created_by,
+                    sender=sender)
         raise
 
-    log_message(lead_id, "EMAIL", key, to, subject, body, result["status"], provider_id=result.get("provider_id"), created_by=created_by)
+    log_message(lead_id, "EMAIL", key, to, subject, body, result["status"], provider_id=result.get("provider_id"),
+                created_by=created_by, sender=sender)
     outreach = record_email_outcome(lead_id, to, subject, key, result["status"], created_by=created_by)
     return {**result, **outreach}
 

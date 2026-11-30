@@ -63,7 +63,7 @@ def test_connect_with_app_password_goes_live(client):
     r = client.post("/outreach/email/connect", json={"username": "Care@DhampurGreen.com", "password": "abcd efgh ijkl mnop"})
     assert r.status_code == 200, r.text
     status = r.json()
-    assert status == {"mode": "smtp", "ready": True, "from": "care@dhampurgreen.com",
+    assert status == {"mode": "smtp", "ready": True, "from": "care@dhampurgreen.com", "account": "care",
                       "message": "Sending as care@dhampurgreen.com via smtp.gmail.com"}
     assert "abcdefghijklmnop" not in r.text  # the password is never sent back
 
@@ -99,3 +99,78 @@ def test_invalid_inputs(client):
     assert client.post("/outreach/email/connect", json={"username": "not-an-email", "password": "abcdefghijklmnop"}).status_code == 400
     assert client.post("/outreach/email/connect", json={"username": "care@dhampurgreen.com", "password": "short"}).status_code == 400
     assert client.post("/outreach/email/test", json={"to": "nope"}).status_code == 422
+
+
+def test_three_mailboxes_split_campaign(tmp_path, monkeypatch):
+    """horeca@ / horeca2@ connect separately; 'all' splits leads, one email each."""
+    from fastapi.testclient import TestClient
+
+    import app as api
+    from lead_engine import campaigns, discovery_state, emailer, message_templates, storage
+    from lead_engine.models import Lead
+    from lead_engine.whatsapp_storage import init_whatsapp_storage
+
+    db = tmp_path / "multi.db"
+    monkeypatch.setattr(storage, "DB_PATH", db)
+    monkeypatch.setattr(discovery_state, "DB_PATH", db)
+    monkeypatch.setattr(emailer, "ENV_PATH", tmp_path / ".env")
+    monkeypatch.setattr(message_templates, "BANNER_DIR", tmp_path / "banners")
+    monkeypatch.setattr(emailer, "verify_gmail_login", lambda u, p: None)
+    monkeypatch.setattr(campaigns, "_launch", lambda target: target())
+    monkeypatch.setattr(campaigns, "_sleep", lambda s: None)
+    for key in ("SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_USERNAME_HORECA", "SMTP_PASSWORD_HORECA",
+                "SMTP_USERNAME_HORECA2", "SMTP_PASSWORD_HORECA2"):
+        monkeypatch.setenv(key, "")
+    monkeypatch.setenv("EMAIL_MODE", "smtp")
+
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k):
+            self.user = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def starttls(self, **k):
+            pass
+
+        def login(self, user, password):
+            self.user = user
+
+        def send_message(self, msg, to_addrs=None):
+            sent.append((self.user, msg["From"], msg["To"]))
+
+    monkeypatch.setattr(emailer.smtplib, "SMTP", FakeSMTP)
+    storage.init_storage()
+    init_whatsapp_storage()
+    for i in range(4):
+        storage.upsert_lead(Lead(business_name=f"Shop {i} Sweets", city="Patna, Bihar, India", category="confectionery",
+                                 email=f"buyer{i}@shop{i}.in", buyer_fit_score=80, buyer_fit_tier="HIGH"))
+    with TestClient(api.app) as client:
+        for account, address in (("care", "care@dhampurgreen.com"), ("horeca", "horeca@dhampurgreen.com"),
+                                 ("horeca2", "horeca2@dhampurgreen.com")):
+            r = client.post("/outreach/email/connect",
+                            json={"username": address, "password": "abcd efgh ijkl mnop", "account": account})
+            assert r.status_code == 200 and r.json()["ready"] is True, r.text
+        accounts = client.get("/outreach/email/accounts").json()["accounts"]
+        assert [a["connected"] for a in accounts] == [True, True, True]
+
+        p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email", "sender": "all"}).json()
+        assert p["will_send"] == 4
+        assert sorted(s["count"] for s in p["by_sender"]) == [1, 1, 2]
+
+        r = client.post("/campaigns", json={"filters": {}, "channel": "email", "sender": "all"})
+        assert r.status_code == 202, r.text
+        assert len(sent) == 4 and len({to for _, _, to in sent}) == 4          # one email per lead
+        assert {user for user, _, _ in sent} == {"care@dhampurgreen.com", "horeca@dhampurgreen.com",
+                                                  "horeca2@dhampurgreen.com"}
+        assert all(user in frm for user, frm, _ in sent)                       # From = the sending mailbox
+
+        # A single mailbox can be chosen too.
+        p = client.post("/campaigns/preview",
+                        json={"filters": {}, "channel": "email", "sender": "horeca", "skip_already_emailed": False}).json()
+        assert [s["account"] for s in p["by_sender"]] == ["horeca"]

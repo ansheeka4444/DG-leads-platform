@@ -210,9 +210,13 @@ def init_storage():
         message_columns = {row["name"] for row in con.execute("PRAGMA table_info(outreach_messages)")}
         if "campaign_id" not in message_columns:
             con.execute("ALTER TABLE outreach_messages ADD COLUMN campaign_id INTEGER")
+        if "sender" not in message_columns:  # sending mailbox: care / horeca / horeca2
+            con.execute("ALTER TABLE outreach_messages ADD COLUMN sender TEXT")
         campaign_columns = {row["name"] for row in con.execute("PRAGMA table_info(email_campaigns)")}
         if "channel" not in campaign_columns:
             con.execute("ALTER TABLE email_campaigns ADD COLUMN channel TEXT NOT NULL DEFAULT 'EMAIL'")
+        if "sender" not in campaign_columns:
+            con.execute("ALTER TABLE email_campaigns ADD COLUMN sender TEXT NOT NULL DEFAULT 'care'")
         con.execute(
             "CREATE INDEX IF NOT EXISTS idx_messages_lead ON outreach_messages(lead_id, created_at)"
         )

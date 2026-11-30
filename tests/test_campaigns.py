@@ -194,7 +194,7 @@ def test_one_campaign_at_a_time_and_restart_cleanup(client, monkeypatch):
 def test_smtp_not_configured_blocks_campaign(client, monkeypatch):
     monkeypatch.setenv("EMAIL_MODE", "smtp")
     r = client.post("/campaigns", json={"filters": {}})
-    assert r.status_code == 503 and "SMTP_USERNAME" in r.json()["detail"]
+    assert r.status_code == 503 and "not connected" in r.json()["detail"]
 
 
 @pytest.fixture

@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from email.header import decode_header, make_header
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 
-from .emailer import email_settings
+from .emailer import ACCOUNTS, DEFAULT_ACCOUNT, email_settings
 from .outreach import CLOSED_OUTCOMES, record_activity
 from .storage import get_connection, init_storage
 
@@ -55,18 +55,24 @@ def check_minutes():
         return 15
 
 
-def imap_settings():
-    s = email_settings()
+def imap_settings(account=DEFAULT_ACCOUNT):
+    s = email_settings(account)
     host = os.getenv("IMAP_HOST", "").strip()
     if not host:
         smtp = s["host"].lower()
         host = "imap.gmail.com" if "gmail" in smtp or "google" in smtp else re.sub(r"^smtp\.", "imap.", smtp)
     return {
+        "account": s["account"],
         "host": host,
         "username": s["username"],
         "password": s["password"],
         "enabled": s["mode"] == "smtp" and bool(s["username"] and s["password"]),
     }
+
+
+def connected_mailboxes():
+    """IMAP settings of every connected sending mailbox (care, horeca, horeca2)."""
+    return [cfg for cfg in (imap_settings(a) for a in ACCOUNTS) if cfg["enabled"]]
 
 
 def _decode(value):
@@ -90,12 +96,12 @@ def _state(con, value=None):
 
 def status():
     init_storage()
-    settings = imap_settings()
+    boxes = connected_mailboxes()
     with get_connection() as con:
         last = _state(con)
     return {
-        "enabled": settings["enabled"],
-        "mailbox": settings["username"] if settings["enabled"] else "",
+        "enabled": bool(boxes),
+        "mailbox": ", ".join(b["username"] for b in boxes),
         "check_minutes": check_minutes(),
         "last_result": last,
     }
@@ -216,28 +222,32 @@ def apply_message(con, sent, kind, addresses, subject, when, message_id):
 
 def check_replies(days=LOOKBACK_DAYS):
     init_storage()
-    settings = imap_settings()
+    boxes = connected_mailboxes()
     counts = {"reply": 0, "unsubscribe": 0, "auto_reply": 0, "bounce": 0, "scanned": 0}
+    errors = []
     with get_connection() as con:
         con.execute(CREATE_EVENTS)
-        if not settings["enabled"]:
+        if not boxes:
             result = {"status": "OFF", "message": "Connect Gmail (Message templates page) to track replies",
                       "at": datetime.now(timezone.utc).isoformat()}
             _state(con, result)
             return result
         sent = _emailed_addresses(con)
-        try:
-            since = date.today() - timedelta(days=days)
-            for message in fetch_headers(settings, since):
-                counts["scanned"] += 1
-                applied = apply_message(con, sent, *classify(message))
-                if applied:
-                    counts[applied] += 1
-        except (imaplib.IMAP4.error, OSError) as exc:
-            text = str(exc)
-            hint = (" - in Gmail settings make sure IMAP access is on" if "imap" in text.lower()
-                    or "auth" in text.lower() else "")
-            result = {"status": "ERROR", "message": f"Could not read the mailbox: {text[:200]}{hint}",
+        since = date.today() - timedelta(days=days)
+        for settings in boxes:  # replies can arrive in any of the sending mailboxes
+            try:
+                for message in fetch_headers(settings, since):
+                    counts["scanned"] += 1
+                    applied = apply_message(con, sent, *classify(message))
+                    if applied:
+                        counts[applied] += 1
+            except (imaplib.IMAP4.error, OSError) as exc:
+                text = str(exc)
+                hint = (" - in Gmail settings make sure IMAP access is on" if "imap" in text.lower()
+                        or "auth" in text.lower() else "")
+                errors.append(f"{settings['username']}: {text[:150]}{hint}")
+        if errors and not counts["scanned"]:
+            result = {"status": "ERROR", "message": "Could not read the mailbox: " + "; ".join(errors),
                       "at": datetime.now(timezone.utc).isoformat()}
             _state(con, result)
             return result
@@ -245,7 +255,8 @@ def check_replies(days=LOOKBACK_DAYS):
             "status": "OK",
             "message": (f"{counts['reply']} new replies, {counts['unsubscribe']} unsubscribes, "
                         f"{counts['bounce']} bounces, {counts['auto_reply']} auto-replies "
-                        f"(checked {counts['scanned']} emails)"),
+                        f"(checked {counts['scanned']} emails in {len(boxes)} mailbox{'es' if len(boxes) > 1 else ''})"
+                        + (f"; problems: {'; '.join(errors)}" if errors else "")),
             "at": datetime.now(timezone.utc).isoformat(),
             **counts,
         }
@@ -269,7 +280,7 @@ class AutoCheck:
     def _run(self):
         self._stop.wait(45)  # let the app finish starting
         while not self._stop.is_set():
-            if imap_settings()["enabled"]:
+            if connected_mailboxes():
                 try:
                     check_replies()
                 except Exception:

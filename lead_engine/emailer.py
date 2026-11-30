@@ -26,35 +26,68 @@ OUTBOX_DIR = Path(os.getenv("EMAIL_OUTBOX_DIR", PROJECT_ROOT / "uploads" / "outb
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
-def email_settings():
-    username = os.getenv("SMTP_USERNAME", "").strip()
+# Sending mailboxes. "care" keeps the original SMTP_* / EMAIL_FROM keys; the
+# others use the same keys with a suffix (SMTP_USERNAME_HORECA, ...).
+ACCOUNTS = {
+    "care": {"label": "Care", "suffix": "", "default": "care@dhampurgreen.com"},
+    "horeca": {"label": "HoReCa", "suffix": "_HORECA", "default": "horeca@dhampurgreen.com"},
+    "horeca2": {"label": "HoReCa 2", "suffix": "_HORECA2", "default": "horeca2@dhampurgreen.com"},
+}
+DEFAULT_ACCOUNT = "care"
+
+
+def account_key(account):
+    return account if account in ACCOUNTS else DEFAULT_ACCOUNT
+
+
+def email_settings(account=DEFAULT_ACCOUNT):
+    meta = ACCOUNTS[account_key(account)]
+    sfx = meta["suffix"]
+    username = os.getenv(f"SMTP_USERNAME{sfx}", "").strip()
     return {
+        "account": account_key(account),
         "mode": os.getenv("EMAIL_MODE", "mock").strip().lower(),
         "host": os.getenv("SMTP_HOST", "smtp.gmail.com").strip(),
         "port": int(os.getenv("SMTP_PORT", "587") or 587),
         "username": username,
-        "password": os.getenv("SMTP_PASSWORD", ""),
-        "from_email": os.getenv("EMAIL_FROM", username or "care@dhampurgreen.com").strip(),
-        "from_name": os.getenv("EMAIL_FROM_NAME", "Team Dhampur Green").strip(),
+        "password": os.getenv(f"SMTP_PASSWORD{sfx}", ""),
+        "from_email": os.getenv(f"EMAIL_FROM{sfx}", username or meta["default"]).strip(),
+        "from_name": os.getenv(f"EMAIL_FROM_NAME{sfx}", "").strip() or os.getenv("EMAIL_FROM_NAME", "Team Dhampur Green").strip(),
         "reply_to": os.getenv("EMAIL_REPLY_TO", "").strip(),
         "bcc": [a.strip() for a in os.getenv("EMAIL_BCC", "").split(",") if a.strip()],
     }
 
 
-def email_status():
-    cfg = email_settings()
+def email_status(account=DEFAULT_ACCOUNT):
+    cfg = email_settings(account)
     if cfg["mode"] == "smtp":
         missing = [k for k in ("host", "username", "password") if not cfg[k]]
         if missing:
+            label = ACCOUNTS[cfg["account"]]["label"]
             return {
-                "mode": "smtp", "ready": False, "from": cfg["from_email"],
-                "message": f"SMTP is selected but {', '.join('SMTP_' + m.upper() for m in missing)} is missing in .env",
+                "mode": "smtp", "ready": False, "from": cfg["from_email"], "account": cfg["account"],
+                "message": f"{label} mailbox ({cfg['from_email']}) is not connected yet: add its Gmail App Password",
             }
-        return {"mode": "smtp", "ready": True, "from": cfg["from_email"], "message": f"Sending as {cfg['from_email']} via {cfg['host']}"}
+        return {"mode": "smtp", "ready": True, "from": cfg["from_email"], "account": cfg["account"],
+                "message": f"Sending as {cfg['from_email']} via {cfg['host']}"}
     return {
-        "mode": "mock", "ready": True, "from": cfg["from_email"],
+        "mode": "mock", "ready": True, "from": cfg["from_email"], "account": cfg["account"],
         "message": "Test mode: emails are saved to uploads/outbox as .eml files and not delivered. Set EMAIL_MODE=smtp in .env to send.",
     }
+
+
+def accounts_status():
+    """Every sending mailbox with its connection state."""
+    out = []
+    for key, meta in ACCOUNTS.items():
+        cfg = email_settings(key)
+        st = email_status(key)
+        out.append({
+            "account": key, "label": meta["label"], "address": cfg["from_email"],
+            "connected": bool(cfg["username"] and cfg["password"]), "ready": st["ready"] and st["mode"] == "smtp",
+            "mode": st["mode"], "message": st["message"],
+        })
+    return out
 
 
 def is_valid_email(address):
@@ -88,14 +121,15 @@ class Mailer:
     campaigns), or the test-mode outbox. Use as a context manager.
     """
 
-    def __init__(self):
-        self.cfg = email_settings()
+    def __init__(self, account=DEFAULT_ACCOUNT):
+        self.account = account_key(account)
+        self.cfg = email_settings(self.account)
         self.mode = "smtp" if self.cfg["mode"] == "smtp" else "mock"
         self._cm = None
         self._smtp = None
 
     def __enter__(self):
-        status = email_status()
+        status = email_status(self.account)
         if not status["ready"]:
             raise RuntimeError(status["message"])
         if self.mode == "smtp":
@@ -124,6 +158,11 @@ class Mailer:
 
     def send(self, msg, lead_id=None):
         """Send (smtp) or save (mock). Returns {status, provider_id, path?, message}."""
+        # Messages are built with the default sender: show this mailbox instead.
+        sender = formataddr((self.cfg["from_name"], self.cfg["from_email"]))
+        if msg["From"] != sender:
+            del msg["From"]
+            msg["From"] = sender
         if self.mode != "smtp":
             OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
             path = OUTBOX_DIR / f"{datetime.now():%Y%m%d-%H%M%S-%f}-lead{lead_id or 'x'}.eml"
@@ -146,9 +185,9 @@ class Mailer:
         return False
 
 
-def deliver(msg, lead_id=None):
+def deliver(msg, lead_id=None, account=DEFAULT_ACCOUNT):
     """Send one message in its own session."""
-    with Mailer() as mailer:
+    with Mailer(account) as mailer:
         return mailer.send(msg, lead_id=lead_id)
 
 
@@ -185,7 +224,9 @@ def verify_gmail_login(username, password):
         raise ValueError(f"Could not reach Gmail: {exc}") from exc
 
 
-def connect_gmail(username, password, from_name="Team Dhampur Green"):
+def connect_gmail(username, password, from_name="Team Dhampur Green", account=DEFAULT_ACCOUNT):
+    account = account_key(account)
+    sfx = ACCOUNTS[account]["suffix"]
     username = (username or "").strip().lower()
     password = "".join((password or "").split())  # app passwords are shown with spaces
     if not is_valid_email(username):
@@ -197,15 +238,19 @@ def connect_gmail(username, password, from_name="Team Dhampur Green"):
         "EMAIL_MODE": "smtp",
         "SMTP_HOST": GMAIL_HOST,
         "SMTP_PORT": str(GMAIL_PORT),
-        "SMTP_USERNAME": username,
-        "SMTP_PASSWORD": password,
-        "EMAIL_FROM": username,
-        "EMAIL_FROM_NAME": (from_name or "Team Dhampur Green").strip(),
+        f"SMTP_USERNAME{sfx}": username,
+        f"SMTP_PASSWORD{sfx}": password,
+        f"EMAIL_FROM{sfx}": username,
+        f"EMAIL_FROM_NAME{sfx}": (from_name or "Team Dhampur Green").strip(),
     })
-    return email_status()
+    return email_status(account)
 
 
-def disconnect_gmail():
-    """Back to test mode; the saved password is removed."""
-    _write_env({"EMAIL_MODE": "mock", "SMTP_PASSWORD": ""})
-    return email_status()
+def disconnect_gmail(account=DEFAULT_ACCOUNT):
+    """Remove this mailbox's saved password (care: back to test mode)."""
+    account = account_key(account)
+    values = {f"SMTP_PASSWORD{ACCOUNTS[account]['suffix']}": ""}
+    if account == DEFAULT_ACCOUNT:
+        values["EMAIL_MODE"] = "mock"
+    _write_env(values)
+    return email_status(account)

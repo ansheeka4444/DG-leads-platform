@@ -3,7 +3,7 @@
 import { ExternalLink, FlaskConical, ImageIcon, Loader2, Mail, Send, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { apiUrl, useDraft, useEmailPreview, useOutreachStatus, useSendEmail } from "@/lib/api";
+import { apiUrl, type MailboxKey, useDraft, useEmailAccounts, useEmailPreview, useOutreachStatus, useSendEmail } from "@/lib/api";
 import { copyImageToClipboard } from "@/lib/clipboard";
 import type { Lead } from "@/lib/types";
 import { useDebouncedCallback } from "@/lib/use-url-state";
@@ -30,6 +30,8 @@ export function ComposeEmail({ lead, open, onClose }: { lead: Lead; open: boolea
   const toast = useToast();
   const status = useOutreachStatus();
   const send = useSendEmail();
+  const accounts = useEmailAccounts();
+  const [mailbox, setMailbox] = useState<MailboxKey>("care");
 
   const [author, setAuthor] = useState("");
   // The signature name used for the draft only changes on "Reload template",
@@ -76,7 +78,7 @@ export function ComposeEmail({ lead, open, onClose }: { lead: Lead; open: boolea
   const submit = () => {
     if (!to.trim()) return toast("Add the recipient's email address", "error");
     send.mutate(
-      { id: lead.id, body: { to: to.trim(), subject, body, audience: activeAudience, created_by: author.trim() || null } },
+      { id: lead.id, body: { to: to.trim(), subject, body, audience: activeAudience, created_by: author.trim() || null, sender: mailbox } },
       {
         onSuccess: (result) => {
           toast(result.status === "SENT" ? `Email sent to ${to} — logged as approached` : "Test email saved (not delivered). Set up SMTP to send real emails.");
@@ -133,6 +135,17 @@ export function ComposeEmail({ lead, open, onClose }: { lead: Lead; open: boolea
         <div className="grid min-h-0 flex-1 gap-0 overflow-y-auto lg:grid-cols-[1fr_1fr] lg:overflow-hidden">
           {/* form */}
           <div className="space-y-3 overflow-y-auto p-5">
+            <label className="block">
+              <span className="mb-1 block text-xs font-bold text-muted">Send from</span>
+              <select className="field" value={mailbox} onChange={(e) => setMailbox(e.target.value as MailboxKey)}>
+                {(accounts.data?.accounts ?? [{ account: "care", label: "Care", address: "care@dhampurgreen.com", ready: true }]).map((a) => (
+                  <option key={a.account} value={a.account} disabled={!a.ready}>
+                    {a.label} · {a.address}
+                    {a.ready ? "" : " (not connected)"}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="block">
               <span className="mb-1 block text-xs font-bold text-muted">Template (business type)</span>
               <select className="field" value={activeAudience} onChange={(e) => setAudience(e.target.value)}>

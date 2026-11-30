@@ -342,7 +342,13 @@ export function useEmailPreview(audience: string, body: string) {
 export function useSendEmail() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: number; body: { to: string; subject: string; body: string; audience: string; created_by?: string | null } }) =>
+    mutationFn: ({
+      id,
+      body,
+    }: {
+      id: number;
+      body: { to: string; subject: string; body: string; audience: string; created_by?: string | null; sender?: MailboxKey };
+    }) =>
       postJSON<OutreachResponse & { status: "SENT" | "MOCK"; message: string }>(`/leads/${id}/email`, body),
     onSuccess: (data, { id }) => {
       client.setQueryData(["outreach", id], { outreach: data.outreach, activities: data.activities });
@@ -441,11 +447,18 @@ export function useIndiaMartSync() {
 export const isCampaignActive = (c: Pick<EmailCampaign, "status">) =>
   c.status === "QUEUED" || c.status === "RUNNING" || c.status === "CANCELLING";
 
-export function useCampaignPreview(filters: LeadFilters, skipAlreadyEmailed: boolean, enabled: boolean, channel: CampaignChannel = "email") {
+export function useCampaignPreview(
+  filters: LeadFilters,
+  skipAlreadyEmailed: boolean,
+  enabled: boolean,
+  channel: CampaignChannel = "email",
+  sender: EmailSender = "care",
+) {
   return useQuery({
-    queryKey: ["campaign-preview", channel, filters, skipAlreadyEmailed],
+    queryKey: ["campaign-preview", channel, filters, skipAlreadyEmailed, sender],
     enabled,
-    queryFn: () => postJSON<CampaignPreview>("/campaigns/preview", { filters, channel, skip_already_emailed: skipAlreadyEmailed }),
+    queryFn: () =>
+      postJSON<CampaignPreview>("/campaigns/preview", { filters, channel, skip_already_emailed: skipAlreadyEmailed, sender }),
     staleTime: 0,
   });
 }
@@ -453,7 +466,13 @@ export function useCampaignPreview(filters: LeadFilters, skipAlreadyEmailed: boo
 export function useStartCampaign() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { filters: LeadFilters; channel: CampaignChannel; skip_already_emailed: boolean; created_by?: string | null }) =>
+    mutationFn: (body: {
+      filters: LeadFilters;
+      channel: CampaignChannel;
+      skip_already_emailed: boolean;
+      created_by?: string | null;
+      sender?: EmailSender;
+    }) =>
       postJSON<EmailCampaign>("/campaigns", body),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["campaigns"] }),
   });
@@ -499,23 +518,48 @@ export function useCancelCampaign() {
 
 /* ---------------- Gmail sending account ---------------- */
 
+export type MailboxKey = "care" | "horeca" | "horeca2";
+export type EmailSender = MailboxKey | "all";
+
+export interface MailboxStatus {
+  account: MailboxKey;
+  label: string;
+  address: string;
+  connected: boolean;
+  ready: boolean;
+  mode: string;
+  message: string;
+  sent_last_24h: number;
+  remaining_today: number;
+}
+
+export function useEmailAccounts() {
+  return useQuery({
+    queryKey: ["email-accounts"],
+    queryFn: ({ signal }) => getJSON<{ accounts: MailboxStatus[]; daily_limit: number }>("/outreach/email/accounts", signal),
+    refetchInterval: 60_000,
+  });
+}
+
 export function useGmailConnection() {
   const client = useQueryClient();
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["outreach-status"] });
+    void client.invalidateQueries({ queryKey: ["email-accounts"] });
     void client.invalidateQueries({ queryKey: ["campaign-preview"] });
   };
   const connect = useMutation({
-    mutationFn: (body: { username: string; password: string; from_name?: string }) =>
+    mutationFn: (body: { username: string; password: string; from_name?: string; account: MailboxKey }) =>
       postJSON<OutreachStatus["email"]>("/outreach/email/connect", body),
     onSuccess: refresh,
   });
   const disconnect = useMutation({
-    mutationFn: () => postJSON<OutreachStatus["email"]>("/outreach/email/disconnect", {}),
+    mutationFn: (account: MailboxKey) => postJSON<OutreachStatus["email"]>("/outreach/email/disconnect", { account }),
     onSuccess: refresh,
   });
   const test = useMutation({
-    mutationFn: (to: string | null) => postJSON<{ status: string; message: string }>("/outreach/email/test", { to }),
+    mutationFn: ({ to, account }: { to: string | null; account: MailboxKey }) =>
+      postJSON<{ status: string; message: string }>("/outreach/email/test", { to, account }),
   });
   return { connect, disconnect, test };
 }

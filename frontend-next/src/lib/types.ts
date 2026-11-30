@@ -321,6 +321,8 @@ export interface CampaignPreview {
   interval_seconds: number;
   estimated_minutes: number;
   by_audience: Array<{ audience: string; label: string; count: number; subject: string }>;
+  /** Email: how the list is split across the sending mailboxes */
+  by_sender?: Array<{ account: string; address: string; count: number; remaining_today: number | null }>;
   sample: Array<{ lead_id: number; email: string; audience: string; business_name: string; city: string }>;
 }
 

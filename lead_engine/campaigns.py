@@ -142,11 +142,12 @@ def _address_history(channel):
     """address -> (emails delivered, last delivered at)."""
     with get_connection() as con:
         rows = con.execute(
-            "SELECT LOWER(recipient) AS recipient, COUNT(*) AS n, MAX(created_at) AS last FROM outreach_messages "
+            "SELECT LOWER(recipient) AS recipient, COUNT(*) AS n, MAX(created_at) AS last, "
+            "MIN(COALESCE(sender, 'care')) AS sender FROM outreach_messages "
             "WHERE channel = ? AND status = 'SENT' AND COALESCE(recipient, '') <> '' GROUP BY LOWER(recipient)",
             (channel.upper(),),
         ).fetchall()
-    return {r["recipient"]: (r["n"], r["last"]) for r in rows}
+    return {r["recipient"]: (r["n"], r["last"], r["sender"]) for r in rows}
 
 
 def _bounced_addresses():
@@ -167,7 +168,7 @@ def _follow_up_due(history, address, replied):
     """First email delivered long enough ago, no reply, and only one sent so far."""
     if replied or address not in history:
         return False
-    count, last = history[address]
+    count, last = history[address][:2]
     if count >= MAX_EMAILS_PER_ADDRESS or not last:
         return False
     try:
@@ -179,14 +180,53 @@ def _follow_up_due(history, address, replied):
     return datetime.now(timezone.utc) - sent >= timedelta(days=FOLLOW_UP_AFTER_DAYS)
 
 
-def sent_last_24h(channel="email"):
+def sent_last_24h(channel="email", sender=None):
+    """Delivered in the last 24 h (per mailbox when ``sender`` is given)."""
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     init_storage()
+    sql = "SELECT COUNT(*) FROM outreach_messages WHERE channel = ? AND status = 'SENT' AND created_at >= ?"
+    params = [channel.upper(), since]
+    if sender:
+        sql += " AND COALESCE(sender, 'care') = ?"
+        params.append(sender)
     with get_connection() as con:
-        return con.execute(
-            "SELECT COUNT(*) FROM outreach_messages WHERE channel = ? AND status = 'SENT' AND created_at >= ?",
-            (channel.upper(), since),
-        ).fetchone()[0]
+        return con.execute(sql, params).fetchone()[0]
+
+
+SENDER_ALL = "all"
+
+
+def email_senders(sender):
+    """Mailboxes a campaign may use: one account, or every connected one."""
+    if sender == SENDER_ALL:
+        ready = [a["account"] for a in emailer.accounts_status() if a["ready"]]
+        return ready or [emailer.DEFAULT_ACCOUNT]
+    return [emailer.account_key(sender)]
+
+
+def mailbox_capacity(accounts, live):
+    """account -> emails it may still send today."""
+    if not live:
+        return {a: 10 ** 9 for a in accounts}
+    return {a: max(0, daily_limit("email") - sent_last_24h("email", a)) for a in accounts}
+
+
+def assign_senders(eligible, accounts, capacity, history):
+    """Follow-ups stay with the mailbox that sent the first email (same thread);
+    everything else goes to the mailbox with the most room left."""
+    left = dict(capacity)
+    chosen, over = [], 0
+    for item in eligible:
+        first = history.get(item["address"].lower(), (0, None, None))[2] if item.get("follow_up") else None
+        pick = first if first in left and left[first] > 0 else None
+        if pick is None:
+            pick = max(accounts, key=lambda a: left.get(a, 0))
+            if left.get(pick, 0) <= 0:
+                over += 1
+                continue
+        left[pick] -= 1
+        chosen.append({**item, "sender": pick})
+    return chosen, over
 
 
 def recipient_email(lead):
@@ -197,12 +237,19 @@ def recipient_email(lead):
     return ""
 
 
-def _provider_status(channel):
+def _provider_status(channel, sender=emailer.DEFAULT_ACCOUNT):
+    if channel == "email" and sender == SENDER_ALL:
+        accounts = [a for a in emailer.accounts_status() if a["ready"]]
+        if not accounts:
+            return emailer.email_status(emailer.DEFAULT_ACCOUNT)
+        st = emailer.email_status(accounts[0]["account"])
+        return {**st, "from": ", ".join(a["address"] for a in accounts),
+                "message": f"Split across {len(accounts)} mailboxes: " + ", ".join(a["address"] for a in accounts)}
     if channel == "whatsapp":
         status = whatsapp.get_provider_status()
         sender = "Dhampur Green WhatsApp (QuickReply)" if status["mode"] == "quickreply" else "WhatsApp Business"
         return {"mode": status["mode"], "ready": status["ready"], "message": status["message"], "from": sender}
-    return emailer.email_status()
+    return emailer.email_status(sender)
 
 
 def _is_live(mode):
@@ -219,7 +266,7 @@ def _not_a_buyer(lead):
     )
 
 
-def plan(raw_filters, skip_already_sent=True, channel="email"):
+def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DEFAULT_ACCOUNT):
     """Who would receive the campaign, who is skipped and why."""
     channel = _channel(channel)
     init_storage()
@@ -268,12 +315,27 @@ def plan(raw_filters, skip_already_sent=True, channel="email"):
                 "city": lead.get("city_name") or "",
             })
 
-    status = _provider_status(channel)
+    status = _provider_status(channel, sender)
     live = _is_live(status["mode"])
-    limit, sent_today = daily_limit(channel), sent_last_24h(channel)
-    remaining = max(0, limit - sent_today) if live else len(eligible)
-    recipients = eligible[:remaining]
-    skipped["over_daily_limit"] = len(eligible) - len(recipients)
+    by_sender = []
+    if channel == "email":
+        accounts = email_senders(sender)
+        capacity = mailbox_capacity(accounts, live)
+        recipients, over = assign_senders(eligible, accounts, capacity, history)
+        skipped["over_daily_limit"] = over
+        limit = daily_limit(channel) * len(accounts)
+        sent_today = sum(sent_last_24h(channel, a) for a in accounts)
+        per = Counter(r["sender"] for r in recipients)
+        by_sender = [
+            {"account": a, "address": emailer.email_settings(a)["from_email"], "count": per.get(a, 0),
+             "remaining_today": capacity[a] if live else None}
+            for a in accounts
+        ]
+    else:
+        limit, sent_today = daily_limit(channel), sent_last_24h(channel)
+        remaining = max(0, limit - sent_today) if live else len(eligible)
+        recipients = eligible[:remaining]
+        skipped["over_daily_limit"] = len(eligible) - len(recipients)
 
     counts = Counter(r["audience"] for r in recipients)
     by_audience = [
@@ -303,11 +365,13 @@ def plan(raw_filters, skip_already_sent=True, channel="email"):
         "interval_seconds": interval,
         "estimated_minutes": math.ceil(len(recipients) * interval / 60) if interval else 0,
         "by_audience": by_audience,
+        "sender": sender if channel == "email" else None,
+        "by_sender": by_sender,
     }
 
 
-def preview(raw_filters, skip_already_sent=True, channel="email"):
-    result = plan(raw_filters, skip_already_sent, channel)
+def preview(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DEFAULT_ACCOUNT):
+    result = plan(raw_filters, skip_already_sent, channel, sender)
     result["sample"] = result.pop("recipients")[:8]
     return result
 
@@ -368,11 +432,14 @@ class CampaignError(Exception):
         self.status_code = status_code
 
 
-def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=None, channel="email"):
+def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=None, channel="email",
+                    sender=emailer.DEFAULT_ACCOUNT):
     channel = _channel(channel)
     if active_campaign():
         raise CampaignError("Another campaign is still running", 409)
-    planned = plan(raw_filters, skip_already_sent, channel)
+    if channel == "email" and sender != SENDER_ALL:
+        sender = emailer.account_key(sender)
+    planned = plan(raw_filters, skip_already_sent, channel, sender)
     if not planned["ready"]:
         raise CampaignError(planned["status_message"], 503)
     if not planned["recipients"]:
@@ -390,7 +457,7 @@ def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=N
     with get_connection() as con:
         cursor = con.execute(
             "INSERT INTO email_campaigns (name, filters, recipients, skip_already_emailed, mode, channel, status, total, "
-            "created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?)",
+            "created_by, created_at, updated_at, sender) VALUES (?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?, ?)",
             (
                 (name or "").strip() or f"{planned['will_send']} {noun} · {labels}",
                 json.dumps(normalize_filters(raw_filters)),
@@ -402,6 +469,7 @@ def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=N
                 (created_by or "").strip() or None,
                 now,
                 now,
+                sender if channel == "email" else "whatsapp",
             ),
         )
         con.commit()
@@ -421,21 +489,33 @@ def cancel_campaign(campaign_id):
 # --------------------------------------------------------------- senders
 
 class _EmailSender:
+    """One SMTP login per mailbox (care / horeca / horeca2), opened on first use."""
+
     channel = "email"
 
     def __init__(self, created_by):
         self.created_by = created_by
-        self._mailer = emailer.Mailer()
-        self.live = self._mailer.mode == "smtp"
+        self._mailers = {}
+        self.live = emailer.email_settings()["mode"] == "smtp"
 
     def __enter__(self):
-        self._mailer.__enter__()
         return self
 
     def __exit__(self, *exc):
-        return self._mailer.__exit__(*exc)
+        for mailer in self._mailers.values():
+            mailer.__exit__(*exc)
+        return False
 
-    def send(self, lead, address, campaign_id, follow_up=False):
+    def _mailer(self, account):
+        account = emailer.account_key(account)
+        if account not in self._mailers:
+            mailer = emailer.Mailer(account)
+            mailer.__enter__()  # raises a clear message when this mailbox is not connected
+            self._mailers[account] = mailer
+        return self._mailers[account]
+
+    def send(self, lead, address, campaign_id, follow_up=False, mailbox=None):
+        mailbox = emailer.account_key(mailbox)
         draft = draft_for_lead(lead, sender_name=self.created_by)
         subject, body, audience = draft["email_subject"], draft["email_body"], draft["audience"]
         if follow_up:
@@ -444,13 +524,14 @@ class _EmailSender:
             body = (f"{greeting}\n\nI'm following up on my earlier email in case it got buried in your inbox. "
                     f"A short reply is enough and we will take it from there.\n\n{rest}")
         try:
-            result = self._mailer.send(build_lead_email(address, subject, body, audience), lead_id=lead["id"])
+            result = self._mailer(mailbox).send(build_lead_email(address, subject, body, audience), lead_id=lead["id"])
         except Exception as exc:
             log_message(lead["id"], "EMAIL", audience, address, subject, body, "FAILED",
-                        error=str(exc)[:500], created_by=self.created_by, campaign_id=campaign_id)
+                        error=str(exc)[:500], created_by=self.created_by, campaign_id=campaign_id, sender=mailbox)
             raise
         log_message(lead["id"], "EMAIL", audience, address, subject, body, result["status"],
-                    provider_id=result.get("provider_id"), created_by=self.created_by, campaign_id=campaign_id)
+                    provider_id=result.get("provider_id"), created_by=self.created_by, campaign_id=campaign_id,
+                    sender=mailbox)
         if result["status"] == "SENT":
             record_email_outcome(lead["id"], address, subject, audience, "SENT",
                                  created_by=self.created_by, campaign_id=campaign_id)
@@ -476,7 +557,7 @@ class _WhatsAppSender:
     def __exit__(self, *exc):
         return False
 
-    def send(self, lead, address, campaign_id, follow_up=False):
+    def send(self, lead, address, campaign_id, follow_up=False, mailbox=None):
         audience = lead["audience"]
         label = f"WhatsApp image template ({audience_label(audience, short=True)} banner)"
         if self.mode == "quickreply":
@@ -541,7 +622,12 @@ def run_campaign(campaign_id):
                 if _status(campaign_id) == "CANCELLING":
                     stop_reason = "cancelled"
                     break
-                if sender.live and sent_last_24h(channel) >= daily_limit(channel):
+                mailbox = recipient.get("sender") if channel == "email" else None
+                if sender.live and sent_last_24h(channel, mailbox) >= daily_limit(channel):
+                    if channel == "email" and mailbox:
+                        skipped += 1  # this mailbox is full today; others may continue
+                        _update(campaign_id, skipped=skipped)
+                        continue
                     stop_reason = "limit"
                     break
 
@@ -549,7 +635,7 @@ def run_campaign(campaign_id):
                 lead = get_lead_by_id(recipient["lead_id"])
                 follow_up = bool(recipient.get("follow_up"))
                 already = recipient["lead_id"] in sent_ids or address.lower() in sent_addresses
-                over_cap = history.get(address.lower(), (0, None))[0] >= MAX_EMAILS_PER_ADDRESS
+                over_cap = history.get(address.lower(), (0, None, None))[0] >= MAX_EMAILS_PER_ADDRESS
                 if (
                     lead is None
                     or lead.get("outreach_outcome") in CLOSED_OUTCOMES
@@ -562,10 +648,10 @@ def run_campaign(campaign_id):
                     continue
 
                 try:
-                    sender.send(lead, address, campaign_id, follow_up=follow_up)
+                    sender.send(lead, address, campaign_id, follow_up=follow_up, mailbox=mailbox)
                     if follow_up:
-                        count, last = history.get(address.lower(), (0, None))
-                        history[address.lower()] = (count + 1, _now())
+                        count, last, first = history.get(address.lower(), (0, None, mailbox))
+                        history[address.lower()] = (count + 1, _now(), first)
                 except Exception as exc:
                     failed += 1
                     consecutive += 1

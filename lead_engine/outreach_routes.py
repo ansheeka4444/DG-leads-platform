@@ -134,6 +134,7 @@ class EmailRequest(BaseModel):
     body: str = Field(min_length=10, max_length=8000)
     audience: Optional[str] = Field(default=None, max_length=40)
     created_by: Optional[str] = Field(default=None, max_length=80)
+    sender: Optional[Literal["care", "horeca", "horeca2"]] = None
 
 
 @router.post("/leads/{lead_id}/email")
@@ -234,6 +235,8 @@ def indiamart_sync():
 class CampaignRequest(BaseModel):
     filters: dict = Field(default_factory=dict)
     channel: Literal["email", "whatsapp"] = "email"
+    # care / horeca / horeca2, or "all" to split across every connected mailbox
+    sender: Literal["care", "horeca", "horeca2", "all"] = "care"
     skip_already_emailed: bool = True
     created_by: Optional[str] = Field(default=None, max_length=80)
     name: Optional[str] = Field(default=None, max_length=120)
@@ -243,7 +246,7 @@ class CampaignRequest(BaseModel):
 def campaign_preview(request: CampaignRequest):
     """Who a bulk email would reach (and who is skipped) for the given filters."""
     try:
-        return campaigns.preview(request.filters, request.skip_already_emailed, request.channel)
+        return campaigns.preview(request.filters, request.skip_already_emailed, request.channel, request.sender)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -254,6 +257,7 @@ def start_campaign(request: CampaignRequest):
     try:
         return campaigns.create_campaign(
             request.filters, request.skip_already_emailed, request.created_by, request.name, request.channel,
+            request.sender,
         )
     except campaigns.CampaignError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
@@ -288,30 +292,47 @@ class GmailConnect(BaseModel):
     username: str = Field(max_length=200)
     password: str = Field(max_length=100)
     from_name: Optional[str] = Field(default="Team Dhampur Green", max_length=80)
+    account: Literal["care", "horeca", "horeca2"] = "care"
 
 
 @router.post("/outreach/email/connect")
 def connect_gmail(request: GmailConnect):
-    """Check the Gmail App Password and switch email sending to live."""
+    """Check the Gmail App Password and switch this mailbox to live sending."""
     try:
-        return emailer.connect_gmail(request.username, request.password, request.from_name)
+        return emailer.connect_gmail(request.username, request.password, request.from_name, request.account)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+class MailboxRequest(BaseModel):
+    account: Literal["care", "horeca", "horeca2"] = "care"
+
+
 @router.post("/outreach/email/disconnect")
-def disconnect_gmail():
-    return emailer.disconnect_gmail()
+def disconnect_gmail(request: Optional[MailboxRequest] = None):
+    return emailer.disconnect_gmail((request or MailboxRequest()).account)
+
+
+@router.get("/outreach/email/accounts")
+def email_accounts():
+    """All sending mailboxes with today's usage."""
+    out = []
+    for account in emailer.accounts_status():
+        sent = campaigns.sent_last_24h("email", account["account"])
+        out.append({**account, "sent_last_24h": sent,
+                    "remaining_today": max(0, campaigns.daily_limit("email") - sent)})
+    return {"accounts": out, "daily_limit": campaigns.daily_limit("email")}
 
 
 class TestEmail(BaseModel):
     to: Optional[str] = Field(default=None, max_length=200)
+    account: Literal["care", "horeca", "horeca2"] = "care"
 
 
 @router.post("/outreach/email/test")
 def send_test_email(request: TestEmail):
     """Send one sample email (banner included) to check how it looks in the inbox."""
-    to = (request.to or emailer.email_settings()["from_email"]).strip()
+    to = (request.to or emailer.email_settings(request.account)["from_email"]).strip()
     if not emailer.is_valid_email(to):
         raise HTTPException(status_code=422, detail="Enter a valid email address")
     body = (
@@ -322,7 +343,8 @@ def send_test_email(request: TestEmail):
         "Regards,\nTeam Dhampur Green"
     )
     try:
-        result = emailer.deliver(messaging.build_lead_email(to, "Test email | Dhampur Green dashboard", body, "other"))
+        result = emailer.deliver(messaging.build_lead_email(to, "Test email | Dhampur Green dashboard", body, "other"),
+                                 account=request.account)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Test email failed: {exc}") from exc
     return result

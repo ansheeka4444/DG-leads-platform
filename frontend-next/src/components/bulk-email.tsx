@@ -3,7 +3,7 @@
 import { CheckCircle2, Clock3, FlaskConical, Loader2, Mails, MessageCircle, Send, Square, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { isCampaignActive, useCampaign, useCampaignPreview, useCancelCampaign, useStartCampaign } from "@/lib/api";
+import { type EmailSender, isCampaignActive, useCampaign, useCampaignPreview, useCancelCampaign, useEmailAccounts, useStartCampaign } from "@/lib/api";
 import { formatNumber, percent } from "@/lib/format";
 import type { CampaignChannel, LeadFilters } from "@/lib/types";
 import { useToast } from "./toast";
@@ -54,8 +54,13 @@ export function BulkEmailDialog({
   const [author, setAuthor] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [campaignId, setCampaignId] = useState<number | null>(null);
+  const accounts = useEmailAccounts();
+  const connectedBoxes = (accounts.data?.accounts ?? []).filter((a) => a.ready);
+  const [sender, setSender] = useState<EmailSender | null>(null);
+  // Default: all connected mailboxes when more than one is connected.
+  const activeSender: EmailSender = sender ?? (connectedBoxes.length > 1 ? "all" : "care");
 
-  const preview = useCampaignPreview(filters, skipEmailed, open && campaignId === null, channel);
+  const preview = useCampaignPreview(filters, skipEmailed, open && campaignId === null, channel, activeSender);
   const start = useStartCampaign();
   const cancel = useCancelCampaign();
   const campaign = useCampaign(campaignId);
@@ -94,7 +99,7 @@ export function BulkEmailDialog({
       /* storage unavailable */
     }
     start.mutate(
-      { filters, channel, skip_already_emailed: skipEmailed, created_by: author.trim() || null },
+      { filters, channel, skip_already_emailed: skipEmailed, created_by: author.trim() || null, sender: activeSender },
       {
         onSuccess: (created) => {
           setCampaignId(created.id);
@@ -175,6 +180,46 @@ export function BulkEmailDialog({
                     <p className="text-[11px] text-muted">{live ? `${p.interval_seconds}s pause between messages` : "nothing is delivered"}</p>
                   </div>
                 </div>
+
+                {!isWa && (
+                  <section>
+                    <h3 className="mb-2 text-sm font-bold">Send from</h3>
+                    <div className="grid gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Sending mailbox">
+                      {[
+                        { key: "all" as EmailSender, label: "All connected", sub: `${connectedBoxes.length} mailbox${connectedBoxes.length === 1 ? "" : "es"}, split evenly`, ok: connectedBoxes.length > 0 },
+                        ...(accounts.data?.accounts ?? []).map((a) => ({
+                          key: a.account as EmailSender,
+                          label: a.label,
+                          sub: a.ready ? `${a.address} · ${a.remaining_today} left today` : `${a.address} · not connected`,
+                          ok: a.ready,
+                        })),
+                      ].map((o) => (
+                        <button
+                          key={o.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={activeSender === o.key}
+                          disabled={!o.ok}
+                          onClick={() => setSender(o.key)}
+                          className={cn(
+                            "rounded-xl border border-border p-2.5 text-left text-xs transition disabled:opacity-50",
+                            activeSender === o.key && "border-brand bg-brand-soft ring-2 ring-brand/30",
+                          )}
+                        >
+                          <b className="block text-sm">{o.label}</b>
+                          <span className="text-muted">{o.sub}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {(p.by_sender ?? []).length > 1 && (
+                      <p className="mt-2 text-xs text-muted">
+                        Split:{" "}
+                        {(p.by_sender ?? []).map((b) => `${b.address} ${formatNumber(b.count)}`).join(" · ")}. Each lead gets one email;
+                        follow-ups come from the mailbox that sent the first email.
+                      </p>
+                    )}
+                  </section>
+                )}
 
                 {!isWa && p.will_send === 0 && (
                   <p className="rounded-xl border border-hot/30 bg-hot-soft px-3 py-2 text-xs text-hot">

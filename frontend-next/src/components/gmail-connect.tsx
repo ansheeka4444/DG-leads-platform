@@ -1,73 +1,34 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, FlaskConical, KeyRound, Loader2, MailCheck, Unplug } from "lucide-react";
+import { CheckCircle2, ExternalLink, KeyRound, Loader2, Mail, MailCheck, Unplug } from "lucide-react";
 import { useState } from "react";
-import { useGmailConnection, useOutreachStatus } from "@/lib/api";
+import { type MailboxStatus, useEmailAccounts, useGmailConnection } from "@/lib/api";
+import { formatNumber } from "@/lib/format";
 import { useToast } from "./toast";
+import { cn } from "./ui";
 
-/**
- * Connect the care@dhampurgreen.com Gmail account so every email (single and
- * "Email all") is sent through Gmail and lands in its Sent folder.
- */
-export function GmailConnect() {
+const PURPOSE: Record<string, string> = {
+  care: "Main mailbox: general outreach, website enquiries and replies.",
+  horeca: "Hotels, restaurants, cafés and caterers (HoReCa) outreach.",
+  horeca2: "Second HoReCa mailbox: more emails per day, same rules.",
+};
+
+/** One sending mailbox: connect with a Gmail App Password, test, disconnect. */
+function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: number }) {
   const toast = useToast();
-  const status = useOutreachStatus();
   const { connect, disconnect, test } = useGmailConnection();
-  const [username, setUsername] = useState("care@dhampurgreen.com");
+  const [username, setUsername] = useState(box.address);
   const [password, setPassword] = useState("");
-  const email = status.data?.email;
-  const live = email?.mode === "smtp" && email.ready;
-
-  if (!email) return <div id="gmail" className="skeleton h-24 rounded-2xl" />;
-
-  if (live) {
-    return (
-      <section id="gmail" className="card flex flex-wrap items-center justify-between gap-3 border-brand/40 bg-brand-soft p-4">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-brand text-white dark:text-bg">
-            <CheckCircle2 size={20} />
-          </span>
-          <div>
-            <h2 className="font-display text-base font-bold">Gmail connected · {email.from}</h2>
-            <p className="text-xs text-muted">
-              Every email — single or “Email all” — is sent from this Gmail account, appears in its Sent folder, and moves the lead to Approached.
-            </p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className="btn-ghost h-9"
-            disabled={test.isPending}
-            onClick={() =>
-              test.mutate(null, {
-                onSuccess: (r) => toast(`${r.message} — check the inbox and Sent folder`),
-                onError: (e) => toast(e.message, "error"),
-              })
-            }
-          >
-            {test.isPending ? <Loader2 size={14} className="animate-spin" /> : <MailCheck size={14} />} Send me a test email
-          </button>
-          <button
-            type="button"
-            className="btn-ghost h-9"
-            onClick={() => disconnect.mutate(undefined, { onSuccess: () => toast("Disconnected — back to test mode") })}
-          >
-            <Unplug size={14} /> Disconnect
-          </button>
-        </div>
-      </section>
-    );
-  }
+  const used = Math.min(100, Math.round((100 * box.sent_last_24h) / Math.max(1, dailyLimit)));
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     connect.mutate(
-      { username, password },
+      { username, password, account: box.account },
       {
         onSuccess: (s) => {
           setPassword("");
-          toast(`Gmail connected — emails will be sent from ${s.from}`);
+          toast(`${box.label} connected: emails can now be sent from ${s.from}`);
         },
         onError: (e) => toast(e.message, "error"),
       },
@@ -75,56 +36,116 @@ export function GmailConnect() {
   };
 
   return (
-    <section id="gmail" className="card border-warm/50 p-5">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-warm-soft">
-          <FlaskConical size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-base font-bold">Connect Gmail to send real emails</h2>
-          <p className="text-xs text-muted">
-            Right now emails are only saved as test files. Connect the care@dhampurgreen.com Gmail account to send every email through Gmail and count
-            each delivered email as Approached.
-          </p>
-
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-muted">
-            <li>Sign in to Google with care@dhampurgreen.com and turn on 2-Step Verification.</li>
-            <li>
-              Open{" "}
-              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 font-semibold text-brand hover:underline">
-                App passwords <ExternalLink size={11} />
-              </a>
-              , create one named “Dhampur leads” and copy the 16-letter code.
-            </li>
-            <li>Paste it below. It is checked with Gmail first and stored only on this computer (.env file).</li>
-          </ol>
-
-          <form onSubmit={submit} className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <label className="block">
-              <span className="sr-only">Gmail address</span>
-              <input className="field" type="email" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="care@dhampurgreen.com" required />
-            </label>
-            <label className="relative block">
-              <span className="sr-only">App password</span>
-              <KeyRound size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-              <input
-                className="field pl-9 tracking-wider"
-                type="password"
-                autoComplete="off"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="xxxx xxxx xxxx xxxx"
-                required
-              />
-            </label>
-            <button type="submit" className="btn-primary" disabled={connect.isPending || !password.trim()}>
-              {connect.isPending ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Connect Gmail
-            </button>
-          </form>
-          <p className="mt-2 text-[11px] text-muted">
-            Google Workspace: if “App passwords” is missing, the Workspace admin needs to allow 2-Step Verification and app passwords for this user.
-          </p>
+    <article className={cn("card flex flex-col p-4", box.ready ? "border-brand/40" : "border-warm/50")}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-1.5 font-display text-sm font-bold">
+            <Mail size={15} className="text-brand" /> {box.label}
+          </h3>
+          <p className="truncate text-sm font-semibold">{box.address}</p>
+          <p className="text-[11px] text-muted">{PURPOSE[box.account]}</p>
         </div>
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
+            box.ready ? "bg-brand text-white dark:text-bg" : "bg-warm-soft text-fg",
+          )}
+        >
+          {box.ready ? <CheckCircle2 size={11} /> : <KeyRound size={11} />} {box.ready ? "Connected" : "Not connected"}
+        </span>
+      </div>
+
+      {box.ready ? (
+        <>
+          <div className="mt-3">
+            <div className="flex justify-between text-[11px] text-muted">
+              <span>Sent today</span>
+              <span className="tabular-nums">
+                {formatNumber(box.sent_last_24h)} / {formatNumber(dailyLimit)} · {formatNumber(box.remaining_today)} left
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-surface-2">
+              <div className={cn("h-full rounded-full", used > 90 ? "bg-hot" : "bg-brand")} style={{ width: `${used}%` }} />
+            </div>
+          </div>
+          <div className="mt-auto flex flex-wrap gap-2 pt-3">
+            <button
+              type="button"
+              className="btn-ghost h-8 text-xs"
+              disabled={test.isPending}
+              onClick={() =>
+                test.mutate(
+                  { to: null, account: box.account },
+                  { onSuccess: (r) => toast(`${r.message}: check the inbox`), onError: (e) => toast(e.message, "error") },
+                )
+              }
+            >
+              {test.isPending ? <Loader2 size={13} className="animate-spin" /> : <MailCheck size={13} />} Test email
+            </button>
+            <button
+              type="button"
+              className="btn-ghost h-8 text-xs"
+              onClick={() => disconnect.mutate(box.account, { onSuccess: () => toast(`${box.label} disconnected`) })}
+            >
+              <Unplug size={13} /> Disconnect
+            </button>
+          </div>
+        </>
+      ) : (
+        <form onSubmit={submit} className="mt-3 space-y-2">
+          <input className="field" type="email" value={username} onChange={(e) => setUsername(e.target.value)} required aria-label="Gmail address" />
+          <div className="relative">
+            <KeyRound size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+            <input
+              className="field pl-9 tracking-wider"
+              type="password"
+              autoComplete="off"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="16-letter App Password"
+              aria-label="App password"
+              required
+            />
+          </div>
+          <button type="submit" className="btn-primary w-full justify-center" disabled={connect.isPending || !password.trim()}>
+            {connect.isPending ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Connect {box.label}
+          </button>
+        </form>
+      )}
+    </article>
+  );
+}
+
+/**
+ * The three Dhampur Green sending mailboxes. "Email all" can send from any one
+ * of them, or split the list across all connected mailboxes (same rules, no
+ * lead emailed twice, follow-ups from the mailbox that sent the first email).
+ */
+export function GmailConnect() {
+  const accounts = useEmailAccounts();
+  const data = accounts.data;
+  if (!data) return <div id="gmail" className="skeleton h-48 rounded-2xl" />;
+  const connected = data.accounts.filter((a) => a.ready).length;
+
+  return (
+    <section id="gmail" className="space-y-3">
+      <div>
+        <h2 className="font-display text-base font-bold">Sending mailboxes · {connected} of {data.accounts.length} connected</h2>
+        <p className="text-xs text-muted">
+          Each mailbox can send about {formatNumber(data.daily_limit)} emails a day, so all three together reach roughly{" "}
+          {formatNumber(data.daily_limit * data.accounts.length)}. To connect one: sign in to Google as that address, turn on 2-Step
+          Verification, open{" "}
+          <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 font-semibold text-brand hover:underline">
+            App passwords <ExternalLink size={11} />
+          </a>
+          , create one named “Dhampur leads” and paste the 16-letter code here. It is checked with Gmail first and stored only on this
+          computer.
+        </p>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-3">
+        {data.accounts.map((box) => (
+          <MailboxCard key={box.account} box={box} dailyLimit={data.daily_limit} />
+        ))}
       </div>
     </section>
   );
