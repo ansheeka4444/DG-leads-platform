@@ -701,3 +701,39 @@ export function useAllDecisionMakers(search: string, withEmail: boolean) {
     placeholderData: keepPreviousData,
   });
 }
+
+export interface LearningState {
+  trained_at: string;
+  approached: number;
+  replies: number;
+  positive: number;
+  baseline_rate: number;
+  confidence: "low" | "medium" | "high";
+  table: Array<{
+    audience: string;
+    label: string;
+    approached: number;
+    replied: number;
+    positive: number;
+    bounced: number;
+    raw_reply_rate: number;
+    learned_rate: number;
+    lift: number;
+    bonus: number;
+  }>;
+}
+
+export function useLearning() {
+  return useQuery({ queryKey: ["learning"], queryFn: ({ signal }) => getJSON<LearningState>("/analytics/learning", signal) });
+}
+
+export function useTrainEngine() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => postJSON<LearningState>("/analytics/learning/train", {}),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["learning"] });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}

@@ -156,3 +156,43 @@ def test_unsubscribe_closes_lead(ids, mailbox):
 def test_reply_tracker_off_without_gmail(ids, monkeypatch):
     monkeypatch.setenv("EMAIL_MODE", "mock")
     assert reply_tracker.check_replies()["status"] == "OFF"
+
+
+# ------------------------------------------------- follow-up emails & bounces
+
+def _sent(lead_id, address, days_ago):
+    when = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
+    with storage.get_connection() as con:
+        con.execute(
+            "INSERT INTO outreach_messages (lead_id, channel, audience, recipient, subject, body, status, created_at) "
+            "VALUES (?, 'EMAIL', 'bakery', ?, 's', 'b', 'SENT', ?)", (lead_id, address, when))
+        con.commit()
+
+
+def test_follow_up_after_three_days_once(client, ids):
+    _sent(ids["sweets"], "a@agarwalsweets.in", days_ago=4)   # due for a follow-up
+    _sent(ids["bakery"], "hello@sunrise.in", days_ago=1)     # too recent
+    p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email"}).json()
+    assert [r["business_name"] for r in p["sample"]] == ["Agarwal Sweets"]
+    assert p["sample"][0]["follow_up"] is True
+    assert p["skipped"]["already_emailed"] == 1
+    assert p["skipped"]["not_relevant"] == 1  # plywood trader
+
+    _sent(ids["sweets"], "a@agarwalsweets.in", days_ago=0)   # follow-up delivered: never a third
+    p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email"}).json()
+    assert p["will_send"] == 0
+
+
+def test_replied_lead_gets_no_follow_up(client, ids):
+    _sent(ids["sweets"], "a@agarwalsweets.in", days_ago=5)
+    outreach.record_activity(ids["sweets"], "RESPONSE", channel="EMAIL", outcome="FOLLOW_UP")
+    p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email"}).json()
+    assert "Agarwal Sweets" not in [r["business_name"] for r in p["sample"]]
+
+
+def test_bounced_address_is_skipped(client, ids):
+    outreach.record_activity(ids["bakery"], "NOTE", channel="EMAIL",
+                             notes="Email bounced: hello@sunrise.in does not accept mail - find another contact")
+    p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email"}).json()
+    assert p["skipped"]["bounced"] == 1
+    assert "Sunrise Bakery" not in [r["business_name"] for r in p["sample"]]

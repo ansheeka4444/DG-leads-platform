@@ -33,7 +33,7 @@ from .audiences import audience_label
 from .message_templates import get_template, resolve_banner
 from .messaging import build_lead_email, draft_for_lead, log_message, record_email_outcome
 from .outreach import record_activity
-from .storage import INBOUND_SOURCES, get_connection, get_lead_by_id, get_leads, init_storage
+from .storage import INBOUND_SOURCES, count_leads, get_connection, get_lead_by_id, get_leads, init_storage
 
 
 CHANNELS = ("email", "whatsapp")
@@ -49,7 +49,8 @@ INT_KEYS = {"min_buyer_fit"}
 
 # Skip reasons per channel, in display order.
 SKIP_KEYS = {
-    "email": ("no_email", "not_relevant", "closed", "already_emailed", "duplicate_email", "over_daily_limit"),
+    "email": ("no_email", "not_relevant", "bounced", "closed", "already_emailed", "duplicate_email",
+              "over_daily_limit"),
     "whatsapp": ("no_whatsapp", "not_relevant", "no_consent", "closed", "already_messaged", "duplicate_number",
                  "over_daily_limit"),
 }
@@ -110,14 +111,20 @@ def normalize_filters(raw):
     return filters
 
 
-def _matching_leads(filters):
+def _matching_leads(filters, channel="email"):
+    # Only leads with an address for this channel (34k -> a few hundred rows).
+    extra = {"has_email": True} if channel == "email" else {"has_whatsapp": True}
     leads, offset = [], 0
     while True:
-        page = get_leads(limit=500, offset=offset, sort="priority", **filters)
+        page = get_leads(limit=500, offset=offset, sort="priority", **filters, **extra)
         leads.extend(page)
         if len(page) < 500:
             return leads
         offset += 500
+
+
+FOLLOW_UP_AFTER_DAYS = 3   # second email once the first got no reply for this long
+MAX_EMAILS_PER_ADDRESS = 2  # first email + one follow-up, never more
 
 
 def _already_contacted(channel):
@@ -129,6 +136,47 @@ def _already_contacted(channel):
             (channel.upper(),),
         ).fetchall()
     return {row["lead_id"] for row in rows}, {row["recipient"] for row in rows if row["recipient"]}
+
+
+def _address_history(channel):
+    """address -> (emails delivered, last delivered at)."""
+    with get_connection() as con:
+        rows = con.execute(
+            "SELECT LOWER(recipient) AS recipient, COUNT(*) AS n, MAX(created_at) AS last FROM outreach_messages "
+            "WHERE channel = ? AND status = 'SENT' AND COALESCE(recipient, '') <> '' GROUP BY LOWER(recipient)",
+            (channel.upper(),),
+        ).fetchall()
+    return {r["recipient"]: (r["n"], r["last"]) for r in rows}
+
+
+def _bounced_addresses():
+    """Addresses the reply tracker saw bounce (never email them again)."""
+    import re as _re
+
+    with get_connection() as con:
+        notes = con.execute("SELECT notes FROM lead_activities WHERE notes LIKE 'Email bounced:%'").fetchall()
+    out = set()
+    for row in notes:
+        match = _re.search(r"Email bounced:\s*(\S+@\S+)", row["notes"] or "")
+        if match:
+            out.add(match.group(1).lower().rstrip(".,"))
+    return out
+
+
+def _follow_up_due(history, address, replied):
+    """First email delivered long enough ago, no reply, and only one sent so far."""
+    if replied or address not in history:
+        return False
+    count, last = history[address]
+    if count >= MAX_EMAILS_PER_ADDRESS or not last:
+        return False
+    try:
+        sent = datetime.fromisoformat(last)
+    except ValueError:
+        return False
+    if sent.tzinfo is None:
+        sent = sent.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - sent >= timedelta(days=FOLLOW_UP_AFTER_DAYS)
 
 
 def sent_last_24h(channel="email"):
@@ -175,12 +223,17 @@ def plan(raw_filters, skip_already_sent=True, channel="email"):
     """Who would receive the campaign, who is skipped and why."""
     channel = _channel(channel)
     init_storage()
-    leads = _matching_leads(normalize_filters(raw_filters))
+    filters = normalize_filters(raw_filters)
+    leads = _matching_leads(filters, channel)
+    matching = count_leads(**filters)
     sent_ids, sent_addresses = _already_contacted(channel) if skip_already_sent else (set(), set())
+    history = _address_history(channel) if channel == "email" else {}
+    bounced = _bounced_addresses() if channel == "email" else set()
     keys = SKIP_KEYS[channel]
     no_address, already, duplicate = keys[0], keys[-3], keys[-2]
 
     skipped = Counter()
+    skipped[no_address] += max(0, matching - len(leads))
     eligible, seen = [], set()
     for lead in leads:
         address = recipient_email(lead) if channel == "email" else (lead.get("whatsapp_number") or "")
@@ -190,11 +243,16 @@ def plan(raw_filters, skip_already_sent=True, channel="email"):
             # Unrelated businesses (plywood, auto parts, clinics, ...) waste
             # the daily sending limit and hurt sender reputation.
             skipped["not_relevant"] += 1
+        elif channel == "email" and address.lower() in bounced:
+            skipped["bounced"] += 1
         elif channel == "whatsapp" and lead.get("consent_status") != "OPTED_IN":
             skipped["no_consent"] += 1
         elif lead.get("outreach_outcome") in CLOSED_OUTCOMES:
             skipped["closed"] += 1
-        elif lead["id"] in sent_ids or address.lower() in sent_addresses:
+        elif (lead["id"] in sent_ids or address.lower() in sent_addresses) and not (
+            channel == "email" and address.lower() not in seen
+            and _follow_up_due(history, address.lower(), lead.get("outreach_status") == "REVERTED")
+        ):
             skipped[already] += 1
         elif address.lower() in seen:
             skipped[duplicate] += 1
@@ -202,6 +260,7 @@ def plan(raw_filters, skip_already_sent=True, channel="email"):
             seen.add(address.lower())
             eligible.append({
                 "lead_id": lead["id"],
+                "follow_up": address.lower() in sent_addresses,
                 "address": address,
                 "email": address if channel == "email" else "",
                 "audience": lead["audience"],
@@ -234,9 +293,11 @@ def plan(raw_filters, skip_already_sent=True, channel="email"):
         "ready": status["ready"],
         "status_message": status["message"],
         "from": status["from"],
-        "matching": len(leads),
+        "matching": matching,
         "recipients": recipients,
         "will_send": len(recipients),
+        "follow_ups": sum(1 for r in recipients if r.get("follow_up")),
+        "with_email_total": len(leads),
         "skipped": {key: skipped.get(key, 0) for key in keys},
         "daily": {"limit": limit, "sent_last_24h": sent_today, "remaining": max(0, limit - sent_today)},
         "interval_seconds": interval,
@@ -374,9 +435,14 @@ class _EmailSender:
     def __exit__(self, *exc):
         return self._mailer.__exit__(*exc)
 
-    def send(self, lead, address, campaign_id):
+    def send(self, lead, address, campaign_id, follow_up=False):
         draft = draft_for_lead(lead, sender_name=self.created_by)
         subject, body, audience = draft["email_subject"], draft["email_body"], draft["audience"]
+        if follow_up:
+            subject = f"Following up: {subject}"
+            greeting, _, rest = body.partition("\n\n")
+            body = (f"{greeting}\n\nI'm following up on my earlier email in case it got buried in your inbox. "
+                    f"A short reply is enough and we will take it from there.\n\n{rest}")
         try:
             result = self._mailer.send(build_lead_email(address, subject, body, audience), lead_id=lead["id"])
         except Exception as exc:
@@ -410,7 +476,7 @@ class _WhatsAppSender:
     def __exit__(self, *exc):
         return False
 
-    def send(self, lead, address, campaign_id):
+    def send(self, lead, address, campaign_id, follow_up=False):
         audience = lead["audience"]
         label = f"WhatsApp image template ({audience_label(audience, short=True)} banner)"
         if self.mode == "quickreply":
@@ -470,6 +536,7 @@ def run_campaign(campaign_id):
     try:
         with sender:
             sent_ids, sent_addresses = _already_contacted(channel) if skip_already else (set(), set())
+            history = _address_history(channel) if channel == "email" else {}
             for index, recipient in enumerate(recipients):
                 if _status(campaign_id) == "CANCELLING":
                     stop_reason = "cancelled"
@@ -480,17 +547,25 @@ def run_campaign(campaign_id):
 
                 address = recipient.get("address") or recipient.get("email")
                 lead = get_lead_by_id(recipient["lead_id"])
+                follow_up = bool(recipient.get("follow_up"))
+                already = recipient["lead_id"] in sent_ids or address.lower() in sent_addresses
+                over_cap = history.get(address.lower(), (0, None))[0] >= MAX_EMAILS_PER_ADDRESS
                 if (
                     lead is None
                     or lead.get("outreach_outcome") in CLOSED_OUTCOMES
-                    or (skip_already and (recipient["lead_id"] in sent_ids or address.lower() in sent_addresses))
+                    or lead.get("outreach_status") == "REVERTED" and follow_up
+                    or (skip_already and already and not follow_up)
+                    or (follow_up and over_cap)
                 ):
                     skipped += 1
                     _update(campaign_id, skipped=skipped)
                     continue
 
                 try:
-                    sender.send(lead, address, campaign_id)
+                    sender.send(lead, address, campaign_id, follow_up=follow_up)
+                    if follow_up:
+                        count, last = history.get(address.lower(), (0, None))
+                        history[address.lower()] = (count + 1, _now())
                 except Exception as exc:
                     failed += 1
                     consecutive += 1

@@ -682,7 +682,7 @@ def _build_filters(
     segment=None, state=None, city_name=None,
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
     stage=None, outcome=None, reachable=None, audience=None, origin=None,
-    ingredient_user=None, big=None, source=None, prefix="",
+    ingredient_user=None, big=None, source=None, has_email=None, has_whatsapp=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
@@ -713,6 +713,18 @@ def _build_filters(
             f"(COALESCE({prefix}phone, '') <> '' OR COALESCE({prefix}email, '') <> '')"
         )
         clauses.append(contact if has_contact else f"NOT {contact}")
+
+    if has_email:
+        clauses.append(
+            f"(COALESCE({prefix}email, '') LIKE '%@%' OR EXISTS (SELECT 1 FROM lead_outreach o5 "
+            f"WHERE o5.lead_id = {prefix}id AND COALESCE(o5.contact_email, '') LIKE '%@%'))"
+        )
+
+    if has_whatsapp:
+        clauses.append(
+            f"(lead_is_mobile({prefix}phone) = 1 OR COALESCE({prefix}whatsapp, '') <> '' OR EXISTS "
+            f"(SELECT 1 FROM lead_outreach o6 WHERE o6.lead_id = {prefix}id AND lead_is_mobile(o6.contact_phone) = 1))"
+        )
 
     if source:
         # Separate dashboard sections per lead source.
@@ -871,7 +883,8 @@ SORT_ORDERS = {
     # +10 for ingredient users.
     "priority": (
         "(COALESCE(l.buyer_fit_score, 0) * 5 + COALESCE(l.size_score, 0) * 3 + reach_score * 2) / 10.0 "
-        "+ CASE WHEN COALESCE(l.ingredient_user, 0) = 1 THEN 10 ELSE 0 END DESC, l.id DESC"
+        "+ CASE WHEN COALESCE(l.ingredient_user, 0) = 1 THEN 10 ELSE 0 END "
+        "+ lead_learned_bonus(l.category, l.business_name) DESC, l.id DESC"
     ),
     "reach": "reach_score DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
     "contacted": "o.last_contacted_at IS NULL, o.last_contacted_at DESC, l.id DESC",

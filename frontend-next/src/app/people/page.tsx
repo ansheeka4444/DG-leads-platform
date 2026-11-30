@@ -1,9 +1,11 @@
 "use client";
 
-import { ExternalLink, Mail, Phone, Search, UserSearch, Users } from "lucide-react";
+import { ExternalLink, Network, Mail, Mails, Phone, Search, UserSearch, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { RocketReachCard } from "@/components/decision-makers";
+import { BulkEmailDialog } from "@/components/bulk-email";
+import { LinkedInQueue } from "@/components/linkedin-queue";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { useAllDecisionMakers, useJobs, isJobActive } from "@/lib/api";
 import { formatNumber, safeHttpUrl } from "@/lib/format";
@@ -12,6 +14,8 @@ import { formatNumber, safeHttpUrl } from "@/lib/format";
 export default function PeoplePage() {
   const [search, setSearch] = useState("");
   const [withEmail, setWithEmail] = useState(false);
+  const [emailAll, setEmailAll] = useState(false);
+  const [linkedin, setLinkedin] = useState(false);
   const people = useAllDecisionMakers(search.trim(), withEmail);
   const jobs = useJobs(10);
   const running = jobs.data?.items.find(isJobActive);
@@ -22,7 +26,24 @@ export default function PeoplePage() {
       <PageHeader
         title="Decision makers"
         description="Owners, directors and purchase / procurement heads at big buyers, found through RocketReach, with LinkedIn profiles and verified emails only."
+        actions={
+          <>
+            <button type="button" className="btn-ghost" onClick={() => setLinkedin(true)} disabled={!d?.with_linkedin}>
+              <Network size={15} /> LinkedIn queue ({formatNumber(d?.with_linkedin ?? 0)})
+            </button>
+            <button type="button" className="btn-primary" onClick={() => setEmailAll(true)} disabled={!d?.with_email}>
+              <Mails size={15} /> Email all decision makers ({formatNumber(d?.with_email ?? 0)})
+            </button>
+          </>
+        }
       />
+      <BulkEmailDialog
+        open={emailAll}
+        onClose={() => setEmailAll(false)}
+        filters={{ source: "rocketreach", reachable: "" }}
+        scopeLabel="Decision makers at big buyers (verified emails)"
+      />
+      <LinkedInQueue people={d?.items ?? []} open={linkedin} onClose={() => setLinkedin(false)} />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         {(

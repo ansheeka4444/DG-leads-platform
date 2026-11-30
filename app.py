@@ -29,7 +29,7 @@ from lead_engine.discovery_state import (
 )
 from lead_engine.india_discovery import run_batch
 from lead_engine.hot_discovery import HOT_CATEGORIES, run_hot_discovery
-from lead_engine import discovery_state, funnel, google_places, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics, inbox_leads, quickreply
+from lead_engine import discovery_state, funnel, google_places, learning, list_import, osm_extract, outreach, reach_enrichment, reply_tracker, rocketreach, web_analytics, inbox_leads, quickreply
 from datetime import date
 from contextlib import asynccontextmanager
 
@@ -53,6 +53,10 @@ async def lifespan(_app):
     discovery_state.mark_interrupted_jobs()  # discovery jobs too, or they block the buttons forever
     _indiamart_sync.start()  # no-op unless INDIAMART_CRM_KEY is configured
     funnel.backfill_follow_ups()  # contacted leads always have a next step
+    try:
+        learning.train()  # priority weights from real replies / bounces
+    except Exception:
+        learning.load()
     _reply_check.start()  # checks the outreach mailbox when Gmail is connected
     _web_refresh.start()  # website / Google search data once the Google key is uploaded
     yield
@@ -690,6 +694,17 @@ class EnquiryImportRequest(BaseModel):
 def import_website_enquiries(request: EnquiryImportRequest):
     """Import buyer enquiries from the Shopify contact-form emails (read-only)."""
     return inbox_leads.sync(days=request.days)
+
+
+@app.get("/analytics/learning")
+def learning_status():
+    """What the engine learned about which buyer types reply."""
+    return learning.load() or learning.train()
+
+
+@app.post("/analytics/learning/train")
+def learning_train():
+    return learning.train()
 
 
 @app.get("/integrations/replies/status")

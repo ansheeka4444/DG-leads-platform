@@ -311,6 +311,35 @@ def big_buyer_targets(limit):
     return targets
 
 
+LOOKUPS_PER_COMPANY = 8
+
+
+def deepen(max_per_company=LOOKUPS_PER_COMPANY, session=None):
+    """Companies already searched but still without a verified email: look up
+    the next-best people (purchase heads first) until one has a valid email."""
+    _init()
+    with get_connection() as con:
+        leads = [r["lead_id"] for r in con.execute(
+            "SELECT lead_id FROM decision_makers GROUP BY lead_id "
+            "HAVING SUM(CASE WHEN COALESCE(email, '') <> '' THEN 1 ELSE 0 END) = 0"
+        )]
+    stats = {"companies": len(leads), "lookups": 0, "found": 0}
+    for lead_id in leads:
+        people = [p for p in list_people(lead_id) if not p.get("looked_up_at")]
+        tried = sum(1 for p in list_people(lead_id) if p.get("looked_up_at"))
+        for person in people[:max(0, max_per_company - tried)]:
+            try:
+                result = lookup(person["id"], session)
+            except RocketReachError:
+                break
+            stats["lookups"] += 1
+            if result["email"]:
+                stats["found"] += 1
+                break
+            time.sleep(1)
+    return stats
+
+
 def run_big_buyers(limit=25, lookups_per_company=1, job_id=None):
     """Bulk: decision makers for the top big buyers (one per chain)."""
     init_discovery_state()
@@ -324,15 +353,23 @@ def run_big_buyers(limit=25, lookups_per_company=1, job_id=None):
     failures = []
     session = requests.Session()
     try:
+        deep = deepen(session=session)
+        stats["with_email"] += deep["found"]
+        stats["lookups"] += deep["lookups"]
+    except Exception as exc:  # never block the new search
+        failures.append(f"deepen: {exc}")
+    try:
         for done, lead_id in enumerate(targets, 1):
             try:
                 lead = get_lead_by_id(lead_id)
                 people = search_people(lead, session)
                 stats["companies"] += 1
                 stats["people"] += len(people)
-                for person in people[:3]:
+                for person in people[:LOOKUPS_PER_COMPANY]:
                     if stats["lookups"] >= budget or sum(1 for p in list_people(lead_id) if p.get("email")) >= lookups_per_company:
                         break
+                    if person.get("looked_up_at"):
+                        continue
                     result = lookup(person["id"], session)
                     stats["lookups"] += 1
                     stats["with_email"] += int(bool(result["email"]))

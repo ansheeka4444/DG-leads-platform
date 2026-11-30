@@ -13,8 +13,9 @@ const AUTHOR_KEY = "dg-logged-by";
 
 const SKIP_LABELS: Record<string, string> = {
   no_email: "No email address",
+  bounced: "Email bounced before (address does not exist)",
   closed: "Not interested / already a customer",
-  already_emailed: "Already emailed before",
+  already_emailed: "Emailed in the last 3 days, or already followed up",
   duplicate_email: "Same email as another lead",
   over_daily_limit: "Over today’s sending limit",
   no_whatsapp: "No WhatsApp mobile number",
@@ -154,7 +155,10 @@ export function BulkEmailDialog({
                   <div className="rounded-2xl bg-brand-soft p-4">
                     <p className="text-xs font-semibold text-brand">{isWa ? "Will receive the message" : "Will receive the email"}</p>
                     <strong className="mt-1 block font-display text-3xl font-extrabold">{formatNumber(p.will_send)}</strong>
-                    <p className="text-[11px] text-muted">of {formatNumber(p.matching)} leads in this list</p>
+                    <p className="text-[11px] text-muted">
+                      of {formatNumber(p.matching)} leads in this list
+                      {!isWa && (p.follow_ups ?? 0) > 0 && ` · ${formatNumber(p.follow_ups ?? 0)} are follow-ups (no reply to the first email)`}
+                    </p>
                   </div>
                   <div className="rounded-2xl bg-surface-2 p-4">
                     <p className="text-xs font-semibold text-muted">Skipped</p>
@@ -171,6 +175,15 @@ export function BulkEmailDialog({
                     <p className="text-[11px] text-muted">{live ? `${p.interval_seconds}s pause between messages` : "nothing is delivered"}</p>
                   </div>
                 </div>
+
+                {!isWa && p.will_send === 0 && (
+                  <p className="rounded-xl border border-hot/30 bg-hot-soft px-3 py-2 text-xs text-hot">
+                    Nobody to email right now: only {formatNumber(p.with_email_total ?? 0)} of {formatNumber(p.matching)} leads in this list
+                    have an email address, and they were emailed recently (follow-ups go out automatically 3 days after the first email
+                    if there is no reply). To reach more of them: use <b>WhatsApp</b> or <b>Call</b> for leads with phone numbers, run the{" "}
+                    <b>website scan</b> or <b>RocketReach</b> (Lead discovery / Decision makers) to find more emails.
+                  </p>
+                )}
 
                 <section>
                   <div className="mb-2 flex items-center justify-between">

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ActivityChart } from "@/components/activity-chart";
 import { TrafficChart } from "@/components/traffic-chart";
 import { WebsiteEnquiries } from "@/components/website-enquiries";
+import { LearningCard } from "@/components/learning-card";
 import { useToast } from "@/components/toast";
 import { cn, PageHeader } from "@/components/ui";
 import { useCheckReplies, useFunnel } from "@/lib/api";
@@ -213,6 +214,8 @@ export default function FunnelPage() {
                 ` ${formatNumber(r.contacted_unqualified)} leads contacted earlier were not food / sweetener businesses; bulk sends now skip these.`}
             </p>
           </section>
+
+          <LearningCard />
 
           <div className="grid gap-5 xl:grid-cols-2">
             <section className="card p-5">

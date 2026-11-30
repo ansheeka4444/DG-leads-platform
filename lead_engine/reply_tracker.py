@@ -280,6 +280,12 @@ class AutoCheck:
                     sync(days=3)
                 except Exception:
                     pass
+                try:
+                    from .learning import train  # re-learn which buyer types reply
+
+                    train()
+                except Exception:
+                    pass
             self._stop.wait(check_minutes() * 60)
 
     def stop(self):

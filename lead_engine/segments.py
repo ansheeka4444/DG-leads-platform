@@ -106,11 +106,22 @@ def is_mobile(phone):
     return 1 if whatsapp_number(phone) else 0
 
 
+# Priority points per audience learned from replies (lead_engine/learning.py).
+LEARNED_BONUS = {}
+
+
+def learned_bonus(category, business_name):
+    if not LEARNED_BONUS:
+        return 0
+    return LEARNED_BONUS.get(classify_audience(category, business_name), 0)
+
+
 def register_sql_functions(con):
     """Expose the helpers to SQLite so filters/aggregations run in SQL."""
     con.create_function("lead_is_mobile", 1, is_mobile, deterministic=True)
     con.create_function("lead_segment", 1, classify_segment, deterministic=True)
     con.create_function("lead_audience", 2, classify_audience, deterministic=True)
+    con.create_function("lead_learned_bonus", 2, learned_bonus)
     con.create_function("lead_state", 1, parse_state, deterministic=True)
     con.create_function("lead_city", 1, parse_city, deterministic=True)
 

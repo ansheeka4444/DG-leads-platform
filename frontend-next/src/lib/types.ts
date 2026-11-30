@@ -312,6 +312,10 @@ export interface CampaignPreview {
   from: string;
   matching: number;
   will_send: number;
+  /** Second emails to leads that did not reply to the first one */
+  follow_ups?: number;
+  /** Leads in this list that have any email address */
+  with_email_total?: number;
   skipped: Record<string, number>;
   daily: { limit: number; sent_last_24h: number; remaining: number };
   interval_seconds: number;
