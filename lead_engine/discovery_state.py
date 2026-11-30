@@ -36,7 +36,7 @@ def now_utc():
 def get_connection():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    con = sqlite3.connect(str(DB_PATH))
+    con = sqlite3.connect(str(DB_PATH), timeout=30)  # wait for other writers (background jobs)
     con.row_factory = sqlite3.Row
 
     return con

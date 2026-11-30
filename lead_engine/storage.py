@@ -185,7 +185,7 @@ INBOUND_SOURCES = (
 def get_connection():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    con = sqlite3.connect(str(DB_PATH))
+    con = sqlite3.connect(str(DB_PATH), timeout=30)  # wait for other writers (background jobs)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     register_sql_functions(con)
