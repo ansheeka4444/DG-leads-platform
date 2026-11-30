@@ -198,10 +198,14 @@ SENDER_ALL = "all"
 
 def email_senders(sender):
     """Mailboxes a campaign may use: one account, or every connected one."""
+    ready = [a["account"] for a in emailer.accounts_status() if a["ready"]]
     if sender == SENDER_ALL:
-        ready = [a["account"] for a in emailer.accounts_status() if a["ready"]]
         return ready or [emailer.DEFAULT_ACCOUNT]
-    return [emailer.account_key(sender)]
+    chosen = emailer.account_key(sender)
+    # Slot 1 disconnected / replaced later: fall back to a connected mailbox.
+    if chosen == emailer.DEFAULT_ACCOUNT and chosen not in ready and ready:
+        return [ready[0]]
+    return [chosen]
 
 
 def mailbox_capacity(accounts, live):

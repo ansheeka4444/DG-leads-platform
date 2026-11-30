@@ -26,13 +26,18 @@ OUTBOX_DIR = Path(os.getenv("EMAIL_OUTBOX_DIR", PROJECT_ROOT / "uploads" / "outb
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
-# Sending mailboxes. "care" keeps the original SMTP_* / EMAIL_FROM keys; the
-# others use the same keys with a suffix (SMTP_USERNAME_HORECA, ...).
+# Sending mailbox slots. Any email address can be connected to any slot (and
+# replaced later). Slot 1 keeps the original SMTP_* / EMAIL_FROM keys; the
+# others use the same keys with a suffix (SMTP_USERNAME_HORECA, ...). Slot ids
+# never change, so the history of which mailbox sent what stays correct.
 ACCOUNTS = {
-    "care": {"label": "Care", "suffix": "", "default": "care@dhampurgreen.com"},
-    "horeca": {"label": "HoReCa", "suffix": "_HORECA", "default": "horeca@dhampurgreen.com"},
-    "horeca2": {"label": "HoReCa 2", "suffix": "_HORECA2", "default": "horeca2@dhampurgreen.com"},
+    "care": {"label": "Mailbox 1", "suffix": "", "default": "care@dhampurgreen.com"},
+    "horeca": {"label": "Mailbox 2", "suffix": "_HORECA", "default": "horeca@dhampurgreen.com"},
+    "horeca2": {"label": "Mailbox 3", "suffix": "_HORECA2", "default": "horeca2@dhampurgreen.com"},
+    "mailbox4": {"label": "Mailbox 4", "suffix": "_MAILBOX4", "default": ""},
+    "mailbox5": {"label": "Mailbox 5", "suffix": "_MAILBOX5", "default": ""},
 }
+ACCOUNT_KEYS = tuple(ACCOUNTS)
 DEFAULT_ACCOUNT = "care"
 
 
@@ -64,9 +69,10 @@ def email_status(account=DEFAULT_ACCOUNT):
         missing = [k for k in ("host", "username", "password") if not cfg[k]]
         if missing:
             label = ACCOUNTS[cfg["account"]]["label"]
+            address = f" ({cfg['from_email']})" if cfg["from_email"] else ""
             return {
                 "mode": "smtp", "ready": False, "from": cfg["from_email"], "account": cfg["account"],
-                "message": f"{label} mailbox ({cfg['from_email']}) is not connected yet: add its Gmail App Password",
+                "message": f"{label}{address} is not connected yet: add its Gmail App Password",
             }
         return {"mode": "smtp", "ready": True, "from": cfg["from_email"], "account": cfg["account"],
                 "message": f"Sending as {cfg['from_email']} via {cfg['host']}"}
@@ -265,10 +271,11 @@ def connect_gmail(username, password, from_name="Team Dhampur Green", account=DE
 
 
 def disconnect_gmail(account=DEFAULT_ACCOUNT):
-    """Remove this mailbox's saved password (care: back to test mode)."""
+    """Remove this mailbox's saved password. Email stays live while any other
+    mailbox is connected; with none left the dashboard goes back to test mode."""
     account = account_key(account)
     values = {f"SMTP_PASSWORD{ACCOUNTS[account]['suffix']}": ""}
-    if account == DEFAULT_ACCOUNT:
-        values["EMAIL_MODE"] = "mock"
     _write_env(values)
+    if not any(email_settings(a)["password"] for a in ACCOUNTS):
+        _write_env({"EMAIL_MODE": "mock"})
     return email_status(account)

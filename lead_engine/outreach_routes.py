@@ -134,7 +134,7 @@ class EmailRequest(BaseModel):
     body: str = Field(min_length=10, max_length=8000)
     audience: Optional[str] = Field(default=None, max_length=40)
     created_by: Optional[str] = Field(default=None, max_length=80)
-    sender: Optional[Literal["care", "horeca", "horeca2"]] = None
+    sender: Optional[Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5"]] = None
 
 
 @router.post("/leads/{lead_id}/email")
@@ -236,7 +236,7 @@ class CampaignRequest(BaseModel):
     filters: dict = Field(default_factory=dict)
     channel: Literal["email", "whatsapp"] = "email"
     # care / horeca / horeca2, or "all" to split across every connected mailbox
-    sender: Literal["care", "horeca", "horeca2", "all"] = "care"
+    sender: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5", "all"] = "care"
     skip_already_emailed: bool = True
     created_by: Optional[str] = Field(default=None, max_length=80)
     name: Optional[str] = Field(default=None, max_length=120)
@@ -292,7 +292,7 @@ class GmailConnect(BaseModel):
     username: str = Field(max_length=200)
     password: str = Field(max_length=100)
     from_name: Optional[str] = Field(default="Team Dhampur Green", max_length=80)
-    account: Literal["care", "horeca", "horeca2"] = "care"
+    account: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5"] = "care"
 
 
 @router.post("/outreach/email/connect")
@@ -305,7 +305,7 @@ def connect_gmail(request: GmailConnect):
 
 
 class MailboxRequest(BaseModel):
-    account: Literal["care", "horeca", "horeca2"] = "care"
+    account: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5"] = "care"
 
 
 @router.post("/outreach/email/disconnect")
@@ -326,7 +326,7 @@ def email_accounts():
 
 class TestEmail(BaseModel):
     to: Optional[str] = Field(default=None, max_length=200)
-    account: Literal["care", "horeca", "horeca2"] = "care"
+    account: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5"] = "care"
 
 
 @router.post("/outreach/email/test")

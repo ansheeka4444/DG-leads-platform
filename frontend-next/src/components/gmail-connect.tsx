@@ -1,17 +1,12 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, KeyRound, Loader2, Mail, MailCheck, Unplug } from "lucide-react";
+import { CheckCircle2, ExternalLink, KeyRound, Loader2, Mail, MailCheck, Plus, Repeat, Unplug } from "lucide-react";
 import { useState } from "react";
 import { type MailboxStatus, useEmailAccounts, useGmailConnection } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { useToast } from "./toast";
 import { cn } from "./ui";
 
-const PURPOSE: Record<string, string> = {
-  care: "Main mailbox: general outreach, website enquiries and replies.",
-  horeca: "Hotels, restaurants, cafés and caterers (HoReCa) outreach.",
-  horeca2: "Second HoReCa mailbox: more emails per day, same rules.",
-};
 
 /** One sending mailbox: connect with a Gmail App Password, test, disconnect. */
 function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: number }) {
@@ -19,6 +14,9 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
   const { connect, disconnect, test } = useGmailConnection();
   const [username, setUsername] = useState(box.address);
   const [password, setPassword] = useState("");
+  const [replacing, setReplacing] = useState(false);
+  const empty = !box.address && !box.connected;
+  const showForm = !box.ready || replacing;
   const used = Math.min(100, Math.round((100 * box.sent_last_24h) / Math.max(1, dailyLimit)));
 
   const submit = (event: React.FormEvent) => {
@@ -28,6 +26,7 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
       {
         onSuccess: (s) => {
           setPassword("");
+          setReplacing(false);
           toast(`${box.label} connected: emails can now be sent from ${s.from}`);
         },
         onError: (e) => toast(e.message, "error"),
@@ -41,9 +40,12 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
         <div className="min-w-0">
           <h3 className="flex items-center gap-1.5 font-display text-sm font-bold">
             <Mail size={15} className="text-brand" /> {box.label}
+            {box.account === "care" && <span className="text-[11px] font-normal text-muted">· main</span>}
           </h3>
-          <p className="truncate text-sm font-semibold">{box.address}</p>
-          <p className="text-[11px] text-muted">{PURPOSE[box.account]}</p>
+          <p className="truncate text-sm font-semibold">{box.address || "Empty slot"}</p>
+          <p className="text-[11px] text-muted">
+            {empty ? "Add any Gmail / Google Workspace address to send more emails per day." : "Used by Email all (one mailbox or split across all)."}
+          </p>
         </div>
         <span
           className={cn(
@@ -51,11 +53,12 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
             box.ready ? "bg-brand text-white dark:text-bg" : "bg-warm-soft text-fg",
           )}
         >
-          {box.ready ? <CheckCircle2 size={11} /> : <KeyRound size={11} />} {box.ready ? "Connected" : "Not connected"}
+          {box.ready ? <CheckCircle2 size={11} /> : empty ? <Plus size={11} /> : <KeyRound size={11} />}{" "}
+          {box.ready ? "Connected" : empty ? "Empty" : "Not connected"}
         </span>
       </div>
 
-      {box.ready ? (
+      {!showForm ? (
         <>
           <div className="mt-3">
             <div className="flex justify-between text-[11px] text-muted">
@@ -85,6 +88,17 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
             <button
               type="button"
               className="btn-ghost h-8 text-xs"
+              onClick={() => {
+                setUsername("");
+                setPassword("");
+                setReplacing(true);
+              }}
+            >
+              <Repeat size={13} /> Replace
+            </button>
+            <button
+              type="button"
+              className="btn-ghost h-8 text-xs"
               onClick={() => disconnect.mutate(box.account, { onSuccess: () => toast(`${box.label} disconnected`) })}
             >
               <Unplug size={13} /> Disconnect
@@ -93,7 +107,20 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
         </>
       ) : (
         <form onSubmit={submit} className="mt-3 space-y-2">
-          <input className="field" type="email" value={username} onChange={(e) => setUsername(e.target.value)} required aria-label="Gmail address" />
+          {replacing && (
+            <p className="rounded-lg bg-warm-soft px-2 py-1.5 text-[11px]">
+              Replacing {box.address}: enter the new address and its App Password. {box.address} keeps working until the new one connects.
+            </p>
+          )}
+          <input
+            className="field"
+            type="email"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="name@dhampurgreen.com"
+            required
+            aria-label="Gmail address"
+          />
           <div className="relative">
             <KeyRound size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
             <input
@@ -127,16 +154,21 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
             {connect.isPending ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Connect {box.label}
           </button>
           <a
-            href={`https://myaccount.google.com/apppasswords?authuser=${encodeURIComponent(username || box.address)}`}
+            href={`https://myaccount.google.com/apppasswords${username || box.address ? `?authuser=${encodeURIComponent(username || box.address)}` : ""}`}
             target="_blank"
             rel="noopener"
             className="btn-ghost w-full justify-center text-xs"
           >
-            <KeyRound size={13} /> Get the App Password for {username || box.address}
+            <KeyRound size={13} /> Get the App Password{username || box.address ? ` for ${username || box.address}` : ""}
             <ExternalLink size={11} />
           </a>
+          {replacing && (
+            <button type="button" className="btn-ghost w-full justify-center text-xs" onClick={() => setReplacing(false)}>
+              Cancel
+            </button>
+          )}
           <ol className="list-decimal space-y-0.5 pl-4 text-[11px] text-muted">
-            <li>The button opens Google as {username || box.address}. Sign in with its normal password if asked.</li>
+            <li>The button opens Google{username || box.address ? ` as ${username || box.address}` : ""}. Sign in with that mailbox if asked.</li>
             <li>If Google asks, turn on 2-Step Verification first (Security page).</li>
             <li>Type “Dhampur leads”, click Create, and copy the 16-letter code shown in the yellow box.</li>
             <li>Paste that code above (spaces are fine) and click Connect.</li>
@@ -161,10 +193,10 @@ export function GmailConnect() {
   return (
     <section id="gmail" className="space-y-3">
       <div>
-        <h2 className="font-display text-base font-bold">Sending mailboxes · {connected} of {data.accounts.length} connected</h2>
+        <h2 className="font-display text-base font-bold">Sending mailboxes · {connected} connected</h2>
         <p className="text-xs text-muted">
-          Each mailbox can send about {formatNumber(data.daily_limit)} emails a day, so all three together reach roughly{" "}
-          {formatNumber(data.daily_limit * data.accounts.length)}. To connect one: sign in to Google as that address, turn on 2-Step
+          Each mailbox can send about {formatNumber(data.daily_limit)} emails a day ({formatNumber(data.daily_limit * Math.max(1, connected))}{" "}
+          a day with {connected} connected). Use <b>Replace</b> to swap an address, or an empty slot to add one. To connect one: sign in to Google as that address, turn on 2-Step
           Verification, open{" "}
           <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 font-semibold text-brand hover:underline">
             App passwords <ExternalLink size={11} />
@@ -173,7 +205,7 @@ export function GmailConnect() {
           computer.
         </p>
       </div>
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {data.accounts.map((box) => (
           <MailboxCard key={box.account} box={box} dailyLimit={data.daily_limit} />
         ))}

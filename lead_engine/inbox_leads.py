@@ -27,7 +27,7 @@ from bs4 import BeautifulSoup
 
 from .inbound import save_inbound
 from .outreach import update_outreach
-from .reply_tracker import _decode, imap_settings
+from .reply_tracker import _decode, connected_mailboxes, imap_settings
 from .storage import get_connection, init_storage
 
 SHOPIFY_QUERY = '(FROM "shopify.com" SUBJECT "New customer message")'
@@ -252,23 +252,27 @@ def process(enquiry, con):
 def sync(days=3):
     """Import new contact-form enquiries from the last ``days`` days."""
     init_storage()
-    settings = imap_settings()
-    if not settings["enabled"]:
+    boxes = connected_mailboxes()
+    if not boxes:
         return {"status": "OFF", "message": "Connect Gmail (Message templates page) to import website enquiries"}
     counts = Counter()
+    errors = []
     with get_connection() as con:
         con.execute(CREATE_TABLE)
         con.commit()
-        try:
-            for raw in _fetch(settings, date.today() - timedelta(days=days)):
-                enquiry = parse_contact_form(raw)
-                if enquiry is None:
-                    continue
-                kind = process(enquiry, con)
-                if kind:
-                    counts[kind] += 1
-        except (imaplib.IMAP4.error, OSError) as exc:
-            return {"status": "ERROR", "message": f"Could not read the mailbox: {str(exc)[:200]}"}
+        for settings in boxes:  # Shopify may notify any of the connected mailboxes
+            try:
+                for raw in _fetch(settings, date.today() - timedelta(days=days)):
+                    enquiry = parse_contact_form(raw)
+                    if enquiry is None:
+                        continue
+                    kind = process(enquiry, con)
+                    if kind:
+                        counts[kind] += 1
+            except (imaplib.IMAP4.error, OSError) as exc:
+                errors.append(f"{settings['username']}: {str(exc)[:150]}")
+        if errors and not sum(counts.values()):
+            return {"status": "ERROR", "message": "Could not read the mailbox: " + "; ".join(errors)}
     return {
         "status": "OK",
         "message": (f"{counts['buyer']} buyer enquiries imported; skipped {counts['supplier']} supplier pitches, "
@@ -290,7 +294,7 @@ def stats():
         ).fetchone()[0]
     by_kind = {r["kind"]: r["n"] for r in rows}
     return {
-        "enabled": imap_settings()["enabled"],
+        "enabled": bool(connected_mailboxes()),
         "by_kind": by_kind,
         "total": sum(by_kind.values()),
         "buyers_last_30_days": last30,

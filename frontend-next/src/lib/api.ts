@@ -518,7 +518,7 @@ export function useCancelCampaign() {
 
 /* ---------------- Gmail sending account ---------------- */
 
-export type MailboxKey = "care" | "horeca" | "horeca2";
+export type MailboxKey = "care" | "horeca" | "horeca2" | "mailbox4" | "mailbox5";
 export type EmailSender = MailboxKey | "all";
 
 export interface MailboxStatus {

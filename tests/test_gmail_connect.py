@@ -119,7 +119,9 @@ def test_three_mailboxes_split_campaign(tmp_path, monkeypatch):
     monkeypatch.setattr(campaigns, "_launch", lambda target: target())
     monkeypatch.setattr(campaigns, "_sleep", lambda s: None)
     for key in ("SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_USERNAME_HORECA", "SMTP_PASSWORD_HORECA",
-                "SMTP_USERNAME_HORECA2", "SMTP_PASSWORD_HORECA2"):
+                "SMTP_USERNAME_HORECA2", "SMTP_PASSWORD_HORECA2", "SMTP_USERNAME_MAILBOX4", "SMTP_PASSWORD_MAILBOX4",
+                "SMTP_USERNAME_MAILBOX5", "SMTP_PASSWORD_MAILBOX5", "EMAIL_FROM", "EMAIL_FROM_HORECA",
+                "EMAIL_FROM_HORECA2", "EMAIL_FROM_MAILBOX4", "EMAIL_FROM_MAILBOX5"):
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("EMAIL_MODE", "smtp")
 
@@ -157,17 +159,29 @@ def test_three_mailboxes_split_campaign(tmp_path, monkeypatch):
                             json={"username": address, "password": "abcd efgh ijkl mnop", "account": account})
             assert r.status_code == 200 and r.json()["ready"] is True, r.text
         accounts = client.get("/outreach/email/accounts").json()["accounts"]
-        assert [a["connected"] for a in accounts] == [True, True, True]
+        assert [a["connected"] for a in accounts] == [True, True, True, False, False]
+
+        # Replace slot 1 (care@) with another address and fill slot 4.
+        client.post("/outreach/email/disconnect", json={"account": "care"})
+        r = client.post("/outreach/email/connect",
+                        json={"username": "sales@dhampurgreen.com", "password": "abcd efgh ijkl mnop", "account": "care"})
+        assert r.json()["from"] == "sales@dhampurgreen.com"
+        r = client.post("/outreach/email/connect",
+                        json={"username": "export@dhampurgreen.com", "password": "abcd efgh ijkl mnop", "account": "mailbox4"})
+        assert r.status_code == 200 and r.json()["ready"] is True
+        accounts = client.get("/outreach/email/accounts").json()["accounts"]
+        assert [a["address"] for a in accounts if a["ready"]] == [
+            "sales@dhampurgreen.com", "horeca@dhampurgreen.com", "horeca2@dhampurgreen.com", "export@dhampurgreen.com"]
 
         p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email", "sender": "all"}).json()
         assert p["will_send"] == 4
-        assert sorted(s["count"] for s in p["by_sender"]) == [1, 1, 2]
+        assert sorted(s["count"] for s in p["by_sender"]) == [1, 1, 1, 1]
 
         r = client.post("/campaigns", json={"filters": {}, "channel": "email", "sender": "all"})
         assert r.status_code == 202, r.text
         assert len(sent) == 4 and len({to for _, _, to in sent}) == 4          # one email per lead
-        assert {user for user, _, _ in sent} == {"care@dhampurgreen.com", "horeca@dhampurgreen.com",
-                                                  "horeca2@dhampurgreen.com"}
+        assert {user for user, _, _ in sent} == {"sales@dhampurgreen.com", "horeca@dhampurgreen.com",
+                                                  "horeca2@dhampurgreen.com", "export@dhampurgreen.com"}
         assert all(user in frm for user, frm, _ in sent)                       # From = the sending mailbox
 
         # A single mailbox can be chosen too.
