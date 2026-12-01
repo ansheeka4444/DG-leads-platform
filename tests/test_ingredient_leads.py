@@ -179,3 +179,26 @@ def test_outreach_status_exposes_banner_numbers(client):
     assert company["company_phone"] == "+91 96508 94449"
     assert company["company_phone_2"] == "+91 98183 62962"
     assert company["whatsapp"] == "919650894449"
+
+
+def test_clothing_store_and_cookie_banner_are_not_buyers():
+    result = qualify_buyer(lead(
+        business_name="Linen Club The Ramp", category="convenience", email="support@linenclub.com",
+        website="https://www.linenclub.com", web_signals=find_web_signals("We use cookies to improve your experience"),
+    ))
+    assert result["buyer_fit_score"] == 0
+
+
+def test_bulk_sugar_enquiry_is_relevant_despite_mobile_number():
+    result = qualify_buyer(lead(
+        business_name="D S Gill", category="inbound_enquiry", phone="9",
+        notes="We are looking for 100,000 MT M 30 sugar. Send the mobile number of the concerned manager",
+    ))
+    assert result["buyer_fit_tier"] == "HIGH"
+
+
+def test_place_names_are_not_companies():
+    from lead_engine.inbox_leads import is_place_name
+
+    assert is_place_name("Bihar") and is_place_name("Patna")
+    assert not is_place_name("Gupta Sweets")

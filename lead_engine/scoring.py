@@ -137,6 +137,7 @@ DHAMPUR_RE = re.compile(r"dhampur\s*(?:green|sugar|mills?|gold)", re.I)
 
 
 BULK_KEYWORDS = [
+    "mt", "metric ton", "metric tons", "metric tonnes", "tonnes", "tons", "quintal", "quintals",
     "wholesale", "wholesaler", "wholesalers", "distributor", "distributors",
     "distribution", "stockist", "stockists", "bulk", "traders", "trader",
     "trading", "suppliers", "supplier", "cash and carry", "hypermarket",
@@ -180,6 +181,8 @@ UNRELATED_KEYWORDS = [
     "medical", "medicals", "pharma", "surgical", "dentist", "insurance", "bank",
     "software company", "school", "salon", "stationery", "books", "fertilizer",
     "fertilizers", "pesticides", "seeds", "glass", "builders", "construction",
+    "linen", "apparel", "apparels", "menswear", "womenswear", "ethnic wear", "sarees", "saree", "shirts",
+    "fabrics", "fabric", "handloom", "tailors", "lingerie", "watches", "eyewear", "perfumes", "toys", "gifts and toys",
     "cosmetics", "beauty parlour", "boutique", "travels", "tours and travels",
     "academy", "coaching", "opticals", "optical", "gym", "fitness", "petrol pump",
     "pharmacy", "chemist", "chemists", "printers", "printing press", "courier",
@@ -219,7 +222,7 @@ def _signal(matches, first, extra, cap):
 
 
 _INGREDIENT_RE = _pattern(INGREDIENT_KEYWORDS)
-_WEB_TERMS_RE = _pattern(sorted(set(INGREDIENT_KEYWORDS) | MAKER_KEYWORDS | {"sugar"}))
+_WEB_TERMS_RE = _pattern(sorted((set(INGREDIENT_KEYWORDS) | MAKER_KEYWORDS | {"sugar"}) - {"cookie", "cookies"}))
 
 
 def as_list(value):
@@ -286,6 +289,7 @@ def qualify_buyer(lead):
     handle_words = _handle_keywords(lead)
     # Category is scored via CATEGORY_WEIGHTS; keywords come from name/notes
     # and brand handles only, so a tag like "supermarket" is not counted twice.
+    notes = re.sub(r"\b(mobile|cell|phone)\s*(number|no\.?|num)\b", " ", notes)
     text = f"{name} {notes} {' '.join(handle_words)}"
     if category_key not in CATEGORY_WEIGHTS:
         text = f"{text} {category.replace('_', ' ')}"
@@ -330,7 +334,9 @@ def qualify_buyer(lead):
 
     # A non-food word wins over generic trade words ("Bharat Auto Traders");
     # only an explicit food/product word keeps the lead relevant.
-    if non_buyer or (unrelated and not product and not ingredient and not mentions_dhampur):
+    sweetener_demand = any(k in ("sugar", "jaggery", "khandsari") for k in bulk)
+    if non_buyer or (unrelated and not product and not ingredient and not mentions_dhampur
+                     and not sweetener_demand):
         score = 0
         ingredient_user = False
         reasons.append("Business appears unrelated to target products")

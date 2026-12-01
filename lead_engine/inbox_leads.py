@@ -114,6 +114,15 @@ def audience_for(text):
     return "other"
 
 
+def is_place_name(text):
+    """'Bihar', 'Uttar Pradesh', 'Mumbai' ... are locations, not company names."""
+    from .india_locations import INDIA_LOCATIONS
+
+    value = (text or "").strip().lower()
+    places = {s.lower() for s in INDIA_LOCATIONS} | {c.lower() for cities in INDIA_LOCATIONS.values() for c in cities}
+    return value in places or value in {"india", "delhi ncr", "ncr", "abroad", "dubai", "usa", "uk"}
+
+
 def classify(text):
     """-> 'buyer' | 'supplier' | 'support' | 'spam' | 'other'."""
     if SPAM_RE.search(text):
@@ -179,6 +188,8 @@ def parse_contact_form(raw_message):
     match = COMPANY_RE.search(message)
     if match:
         company = re.split(r"\s(?:based|located|in|we|and|is|are)\b", match.group(1).strip())[0].strip(" .,")
+        if is_place_name(company):
+            company = ""
     return {
         "message_id": (msg.get("Message-ID") or "").strip(),
         "received": received,

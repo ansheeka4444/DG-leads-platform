@@ -29,6 +29,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from . import emailer, quickreply, whatsapp
+from .email_quality import check_many
 from .audiences import audience_label
 from .message_templates import get_template, resolve_banner
 from .messaging import build_lead_email, draft_for_lead, log_message, record_email_outcome
@@ -49,7 +50,7 @@ INT_KEYS = {"min_buyer_fit"}
 
 # Skip reasons per channel, in display order.
 SKIP_KEYS = {
-    "email": ("no_email", "not_relevant", "bounced", "closed", "already_emailed", "duplicate_email",
+    "email": ("no_email", "invalid_email", "not_relevant", "bounced", "closed", "already_emailed", "duplicate_email",
               "over_daily_limit"),
     "whatsapp": ("no_whatsapp", "not_relevant", "no_consent", "closed", "already_messaged", "duplicate_number",
                  "over_daily_limit"),
@@ -286,8 +287,15 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
     skipped = Counter()
     skipped[no_address] += max(0, matching - len(leads))
     eligible, seen = [], set()
+    # Email quality: typo fixes, junk addresses and dead domains (one DNS check per domain).
+    quality = check_many([a for a in (recipient_email(l) for l in leads) if a]) if channel == "email" else {}
     for lead in leads:
         address = recipient_email(lead) if channel == "email" else (lead.get("whatsapp_number") or "")
+        if address and channel == "email":
+            address = quality.get(address, (address, ""))[0]
+            if not address:
+                skipped["invalid_email"] += 1
+                continue
         if not address:
             skipped[no_address] += 1
         elif _not_a_buyer(lead):

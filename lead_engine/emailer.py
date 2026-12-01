@@ -112,6 +112,7 @@ def build_message(to, subject, text, html_template, banner_bytes, banner_subtype
     if cfg["reply_to"]:
         msg["Reply-To"] = cfg["reply_to"]
     msg["Message-ID"] = make_msgid(domain=cfg["from_email"].split("@")[-1] or "dhampurgreen.com")
+    msg["List-Unsubscribe"] = f"<mailto:{cfg['from_email']}?subject=unsubscribe>"
     msg.set_content(text)
     msg.add_alternative(html_template.replace("{banner_src}", f"cid:{cid[1:-1]}"), subtype="html")
     msg.get_payload()[1].add_related(
@@ -169,6 +170,8 @@ class Mailer:
         if msg["From"] != sender:
             del msg["From"]
             msg["From"] = sender
+            del msg["List-Unsubscribe"]
+            msg["List-Unsubscribe"] = f"<mailto:{self.cfg['from_email']}?subject=unsubscribe>"
         if self.mode != "smtp":
             OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
             path = OUTBOX_DIR / f"{datetime.now():%Y%m%d-%H%M%S-%f}-lead{lead_id or 'x'}.eml"

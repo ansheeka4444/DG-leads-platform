@@ -71,9 +71,16 @@ def brand_key(name):
     return " ".join(words)
 
 
+_QUANTITY_RE = re.compile(r"\b(\d[\d,.]*)\s*(mt|metric\s*tons?|metric\s*tonnes?|tonnes?|tons?|quintals?)\b", re.I)
+
+
 def size_for(row, branches):
     """(score, reasons) for one lead; ``branches`` = leads sharing its brand."""
     score, reasons = 0, []
+    quantity = _QUANTITY_RE.search(row["notes"] or "") if "notes" in row.keys() else None
+    if quantity:
+        score += 60
+        reasons.append(f"Asked for {quantity.group(0)}: bulk order")
     if branches >= 10:
         score += 60
     elif branches >= 5:
@@ -115,7 +122,7 @@ def size_for(row, branches):
 def update_size_scores(con):
     """Recompute branch_count / size_score / size_reasons for every lead."""
     rows = con.execute(
-        "SELECT id, business_name, category, email, website, review_count FROM contact_recovery"
+        "SELECT id, business_name, category, email, website, review_count, notes FROM contact_recovery"
     ).fetchall()
     keys = {row["id"]: brand_key(row["business_name"]) for row in rows}
     counts = Counter(k for k in keys.values() if k)

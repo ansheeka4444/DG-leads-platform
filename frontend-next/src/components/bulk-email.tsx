@@ -14,6 +14,7 @@ const AUTHOR_KEY = "dg-logged-by";
 const SKIP_LABELS: Record<string, string> = {
   no_email: "No email address",
   bounced: "Email bounced before (address does not exist)",
+  invalid_email: "Undeliverable address (dead domain, typo or placeholder)",
   closed: "Not interested / already a customer",
   already_emailed: "Emailed in the last 3 days, or already followed up",
   duplicate_email: "Same email as another lead",

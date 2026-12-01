@@ -128,6 +128,12 @@ def send_lead_email(lead_id, to, subject, body, audience=None, created_by=None, 
     if not (subject or "").strip() or not (body or "").strip():
         raise ValueError("Subject and message are required")
 
+    from .email_quality import check_many
+
+    sendable, reason = check_many([to])[to]
+    if not sendable:
+        raise ValueError(f"Not sent: {to} looks undeliverable ({reason}). Find another email for this lead.")
+    to = sendable  # typo-fixed (e.g. gamil.com -> gmail.com)
     key = audience if audience in AUDIENCES else lead["audience"]
     message = build_lead_email(to, subject, body, key)
 
