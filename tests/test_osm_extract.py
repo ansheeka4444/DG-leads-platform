@@ -21,7 +21,7 @@ OSM_XML = """<?xml version='1.0' encoding='UTF-8'?>
     <tag k="shop" v="convenience"/><tag k="name" v="Rampur Kirana Store"/>
   </node>
   <node id="12" lat="26.86" lon="80.96" version="1">
-    <tag k="amenity" v="restaurant"/><tag k="name" v="Lucknow Dhaba"/>
+    <tag k="amenity" v="restaurant"/><tag k="name" v="Lucknow Dhaba"/><tag k="phone" v="+91 9839012345"/>
   </node>
   <node id="13" lat="25.62" lon="85.12" version="1"><tag k="shop" v="bakery"/></node>
   <node id="14" lat="10.00" lon="10.00" version="1"><tag k="shop" v="wholesale"/><tag k="name" v="Outside India Traders"/></node>

@@ -106,10 +106,11 @@ def test_email_has_whatsapp_button_to_banner_number():
     assert "Chat with us on WhatsApp" in page
 
 
-def test_whatsapp_templates_offer_both_banner_numbers():
-    for key in ("bakery", "confectioners", "wholesale", "retail"):
-        body = message_templates.DEFAULT_TEMPLATES[key]["whatsapp_body"]
-        assert "{company_phone}" in body and "{company_phone_2}" in body, key
+def test_whatsapp_templates_use_only_the_whatsapp_number():
+    """All WhatsApp outreach goes from (and asks replies to) +91 96508 94449."""
+    for key, template in message_templates.DEFAULT_TEMPLATES.items():
+        body = template["whatsapp_body"]
+        assert "{company_phone}" in body and "{company_phone_2}" not in body, key
 
 
 # ------------------------------------------------------- storage / API flow

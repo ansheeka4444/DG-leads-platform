@@ -358,6 +358,7 @@ def run_big_buyers(limit=25, lookups_per_company=1, job_id=None):
     stats = {"companies": 0, "people": 0, "with_email": 0, "lookups": 0}
     failures = []
     session = requests.Session()
+    network_errors = 0
     try:
         deep = deepen(session=session)
         stats["with_email"] += deep["found"]
@@ -383,6 +384,16 @@ def run_big_buyers(limit=25, lookups_per_company=1, job_id=None):
                 failures.append(f"{lead_id}: {exc}")
                 if "rate limit" in str(exc).lower() or " 401" in str(exc) or " 403" in str(exc):
                     break
+            except requests.RequestException as exc:
+                # Internet blip (DNS / timeout): wait and carry on instead of failing the whole run.
+                network_errors += 1
+                failures.append(f"{lead_id}: network {type(exc).__name__}")
+                if network_errors >= 8:
+                    raise
+                time.sleep(min(300, 30 * network_errors))
+                continue
+            else:
+                network_errors = 0
             update_discovery_job(job_id, processed_locations=done, discovered_count=stats["people"],
                                  saved_count=stats["with_email"], failed_locations=failures[-20:])
             # Stay under RocketReach's limits: 15 searches / minute, 50 / hour.

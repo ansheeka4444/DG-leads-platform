@@ -465,10 +465,21 @@ def run_india_import(
         states = assign_states(businesses, shapes)
         localities = assign_localities(businesses, places)
 
+        horeca_categories = {v for values in HORECA_TAGS.values() for v in values}
+        dropped = 0
         by_state = defaultdict(list)
         for business, st, locality in zip(businesses, states, localities):
             if st in scope:
-                by_state[st].append(to_lead(business, locality, st))
+                lead = to_lead(business, locality, st)
+                # Restaurants / cafes / hotels are numerous: keep only reachable ones
+                # (phone, email or website) so the list stays efficient to work.
+                if (include_horeca and lead.category in horeca_categories
+                        and not (lead.phone or lead.email or lead.website)):
+                    dropped += 1
+                    continue
+                by_state[st].append(lead)
+        if dropped:
+            log(f"{dropped} restaurants / cafes / hotels without any contact skipped")
 
         total = sum(len(v) for v in by_state.values())
         log(f"{total} leads inside scope ({len(businesses) - total} outside India/state scope skipped)")
