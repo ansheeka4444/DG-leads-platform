@@ -84,7 +84,7 @@ def email_desk(address):
         return "wrong_desk"
     free = domain in FREE_MAIL_DOMAINS
     ending = domain.rsplit(".", 1)[-1]
-    if not free and len(ending) == 2 and ending not in OPEN_CCTLDS:
+    if not free and not domain.startswith(("yahoo.", "hotmail.", "live.", "outlook.")) and len(ending) == 2 and ending not in OPEN_CCTLDS:
         return "foreign"
     if _CARE.match(local) and not free:
         return "wrong_desk"
@@ -130,6 +130,10 @@ def trusted_contact(lead, employer):
     """Is a looked-up person's email really at this lead's company? A personal
     Gmail or another company's domain is not proof."""
     domain = _domain_of(lead.get("contact_email"))
+    brand = re.sub(r"[^a-z0-9]", "", (lead.get("business_name") or "").lower())
+    local = re.sub(r"[^a-z0-9]", "", (lead.get("contact_email") or "").lower().split("@")[0])
+    if len(brand) >= 8 and brand in local and same_company(lead.get("business_name"), employer):
+        return True  # karachibakery@gmail.com
     if not domain or domain in FREE_MAIL_DOMAINS or domain in WRONG_DOMAINS:
         return False
     own = {_domain_of(lead.get("website")), _domain_of(lead.get("email"))} - {""} - FREE_MAIL_DOMAINS

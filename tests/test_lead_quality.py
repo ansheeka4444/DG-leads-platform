@@ -149,3 +149,13 @@ def test_old_ticket_counted_as_reply_is_corrected(db, monkeypatch):
     assert outreach.get_outreach(db["care"])["outreach"]["status"] == "APPROACHED"
     assert outreach.get_outreach(db["owner"])["outreach"]["status"] == "REVERTED"
     assert reply_tracker.check_replies()["corrected"] == 0
+
+
+def test_best_reply_chance_page(db):
+    from fastapi.testclient import TestClient
+
+    import app as api
+
+    with TestClient(api.app) as client:
+        r = client.get("/leads", params={"quality": "best", "sort": "reply"})
+        assert r.status_code == 200 and r.json()["total"] == 2

@@ -125,7 +125,7 @@ def execute_discovery_job(
 
 Segment = Literal["B2B", "B2C"]
 Tier = Literal["HIGH", "MEDIUM", "LOW"]
-SortOrder = Literal["score", "fit", "big", "priority", "reach", "contacted", "followup", "recent", "name"]
+SortOrder = Literal["score", "fit", "big", "priority", "reply", "reach", "contacted", "followup", "recent", "name"]
 Stage = Literal["TO_APPROACH", "APPROACHED", "REVERTED"]
 Outcome = Literal["INTERESTED", "FOLLOW_UP", "NOT_INTERESTED", "CONVERTED"]
 Channel = Literal["CALL", "EMAIL", "WHATSAPP", "SOCIAL", "VISIT", "MEETING", "OTHER"]

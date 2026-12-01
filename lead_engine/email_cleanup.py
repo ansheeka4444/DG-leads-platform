@@ -83,7 +83,7 @@ def find(con, deep=False):
     ``deep`` also checks mail servers (DNS) and looked-up contacts; the
     automatic run only acts on bounces, so a network problem removes nothing."""
     from . import lead_quality
-    from .email_quality import check_many, normalise
+    from .email_quality import check_many, confirm_dead, normalise
 
     rows = [dict(r) for r in con.execute(
         "SELECT l.id, l.email, l.website, l.business_name, l.source_name, o.contact_email FROM contact_recovery l "
@@ -100,6 +100,10 @@ def find(con, deep=False):
     if deep:
         checks = check_many([a for r in rows for a in ((r["email"] or "").strip(), (r["contact_email"] or "").strip())
                              if "@" in a])
+        suspects = {normalise(a)[0].rsplit("@", 1)[1] for a, (_, why) in checks.items() if "mail server" in why}
+        alive = suspects - confirm_dead(suspects)
+        checks = {a: (a, "") if "mail server" in why and normalise(a)[0].rsplit("@", 1)[1] in alive else (ok, why)
+                  for a, (ok, why) in checks.items()}
 
     hits = []
     for row in rows:

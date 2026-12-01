@@ -88,6 +88,40 @@ def _lookup_mx(domain):
         return None
 
 
+def _confirm_dead(domains):
+    """Domains that two public DNS services also say have no mail server. One
+    resolver's hiccup must never take a working address off a lead."""
+    import dns.resolver
+
+    def dead(domain):
+        for server in ("8.8.8.8", "1.1.1.1"):
+            resolver = dns.resolver.Resolver(configure=False)
+            resolver.nameservers = [server]
+            try:
+                if any(str(a.exchange) != "." for a in resolver.resolve(domain, "MX", lifetime=8)):
+                    return False
+            except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+                continue
+            except Exception:
+                return False  # could not tell
+        return True
+
+    domains = sorted(set(domains))
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        return {d for d, is_dead in zip(domains, pool.map(dead, domains)) if is_dead}
+
+
+def confirm_dead(domains):
+    """Re-check "no mail server" domains and correct the cache for the live ones."""
+    domains = {d for d in domains if d}
+    confirmed = _confirm_dead(domains)
+    with get_connection() as con:
+        _ensure_table(con)
+        con.executemany("UPDATE email_domains SET has_mx = 1 WHERE domain = ?", [(d,) for d in domains - confirmed])
+        con.commit()
+    return confirmed
+
+
 def _ensure_table(con):
     con.execute("CREATE TABLE IF NOT EXISTS email_domains (domain TEXT PRIMARY KEY, has_mx INTEGER, checked_at TEXT)")
 

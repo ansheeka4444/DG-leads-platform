@@ -576,6 +576,7 @@ export function LeadsView() {
 
             <select aria-label="Sort" className="field" value={state.sort} onChange={(e) => update({ sort: e.target.value })}>
               <option value="priority">Sort: Best first (fit, size, reach)</option>
+              <option value="reply">Sort: Best reply chance</option>
               <option value="fit">Sort: Hottest</option>
               <option value="big">Sort: Biggest buyers</option>
               <option value="reach">Sort: Reachable</option>
