@@ -298,7 +298,31 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
     today_iso = today.isoformat()
     follow_up_items = [annotate(dict(r)) for r in follow_ups]
 
+    with get_connection() as con:
+        approaches_total = con.execute(
+            "SELECT COUNT(*) FROM lead_activities WHERE activity_type = 'APPROACH'").fetchone()[0]
+        approaches_today = con.execute(
+            "SELECT COUNT(*) FROM lead_activities WHERE activity_type = 'APPROACH' AND substr(created_at, 1, 10) = ?",
+            (datetime.now(timezone.utc).date().isoformat(),),
+        ).fetchone()[0]
+        by_mailbox = con.execute(
+            "SELECT COALESCE(sender, 'care') AS sender, COUNT(*) AS total, "
+            "SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last_24h "
+            "FROM outreach_messages WHERE channel = 'EMAIL' AND status = 'SENT' GROUP BY COALESCE(sender, 'care')",
+            ((datetime.now(timezone.utc) - timedelta(hours=24)).isoformat(),),
+        ).fetchall()
+    from .emailer import email_settings
+
     return {
+        # Every email / WhatsApp / call counts here, including follow-ups to
+        # leads already approached ("Approached" below counts leads, not touches).
+        "approaches_total": approaches_total,
+        "approaches_today": approaches_today,
+        "emails_by_mailbox": [
+            {"mailbox": r["sender"], "address": email_settings(r["sender"])["from_email"], "total": r["total"],
+             "last_24h": r["last_24h"] or 0}
+            for r in by_mailbox
+        ],
         "total_leads": total_leads,
         "unreachable_leads": unreachable,
         "stages": stages,

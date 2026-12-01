@@ -201,6 +201,17 @@ export default function PortfolioPage() {
 
       {error && <p className="mb-4 rounded-xl bg-hot-soft p-3 text-sm text-hot">{error.message}</p>}
 
+      {(data?.emails_by_mailbox ?? []).length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-2 text-xs">
+          <span className="font-semibold text-muted">Emails sent per mailbox:</span>
+          {(data?.emails_by_mailbox ?? []).map((m) => (
+            <span key={m.mailbox} className="rounded-full border border-border px-2.5 py-1">
+              <b>{m.address}</b> {formatNumber(m.total)} total · {formatNumber(m.last_24h)} in the last 24 h
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Link href="/leads/?stage=TO_APPROACH&sort=reach" className="block transition hover:-translate-y-0.5">
           <StatCard
@@ -212,7 +223,14 @@ export default function PortfolioPage() {
           />
         </Link>
         <Link href="/leads/?stage=APPROACHED&sort=contacted" className="block transition hover:-translate-y-0.5">
-          <StatCard label="Approached" value={formatNumber(stages?.APPROACHED)} hint="Awaiting their reply" icon={Send} tone="b2b" loading={isPending} />
+          <StatCard
+            label="Approached"
+            value={formatNumber(stages?.APPROACHED)}
+            hint={`${formatNumber(data?.approaches_total)} approaches made (follow-ups included) · ${formatNumber(data?.approaches_today)} today`}
+            icon={Send}
+            tone="b2b"
+            loading={isPending}
+          />
         </Link>
         <Link href="/leads/?stage=REVERTED&sort=contacted" className="block transition hover:-translate-y-0.5">
           <StatCard

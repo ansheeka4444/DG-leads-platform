@@ -117,6 +117,10 @@ export interface FollowUp {
 }
 
 export interface PortfolioSummary {
+  /** Every approach made (follow-ups included) */
+  approaches_total?: number;
+  approaches_today?: number;
+  emails_by_mailbox?: Array<{ mailbox: string; address: string; total: number; last_24h: number }>;
   total_leads: number;
   stages: Record<Stage, number>;
   outcomes: Record<Outcome, number>;

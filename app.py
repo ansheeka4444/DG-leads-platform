@@ -615,7 +615,7 @@ def lookup_decision_maker(person_id: int):
 
 
 class BigBuyerPeopleRequest(BaseModel):
-    limit: int = Field(default=25, ge=1, le=200)
+    limit: int = Field(default=25, ge=1, le=450)
 
 
 def execute_rocketreach(job_id, limit):

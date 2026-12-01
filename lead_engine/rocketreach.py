@@ -285,17 +285,23 @@ def find_for_lead(lead_id, lookups=1, session=None):
 
 
 def big_buyer_targets(limit):
-    """One lead per chain / company: relevant big buyers not yet searched."""
+    """One lead per chain / company, not yet searched: big buyers first, then
+    hot leads that still have no email address (so new emails keep coming)."""
     _init()
     with get_connection() as con:
         rows = con.execute(
             f"""
             SELECT l.id, l.business_name FROM contact_recovery l
             LEFT JOIN lead_outreach o ON o.lead_id = l.id
-            WHERE COALESCE(l.size_score, 0) >= {BIG_THRESHOLD} AND COALESCE(l.buyer_fit_score, 0) >= {BIG_MIN_FIT}
-              AND NOT EXISTS (SELECT 1 FROM decision_makers d WHERE d.lead_id = l.id)
+            WHERE NOT EXISTS (SELECT 1 FROM decision_makers d WHERE d.lead_id = l.id)
               AND COALESCE(o.outcome, '') NOT IN ('NOT_INTERESTED', 'CONVERTED')
-            ORDER BY l.size_score DESC, l.buyer_fit_score DESC, l.id
+              AND (
+                (COALESCE(l.size_score, 0) >= {BIG_THRESHOLD} AND COALESCE(l.buyer_fit_score, 0) >= {BIG_MIN_FIT})
+                OR (COALESCE(l.buyer_fit_score, 0) >= 70 AND COALESCE(l.email, '') NOT LIKE '%@%'
+                    AND COALESCE(o.contact_email, '') NOT LIKE '%@%')
+              )
+            ORDER BY (COALESCE(l.size_score, 0) >= {BIG_THRESHOLD}) DESC, l.size_score DESC,
+                     l.buyer_fit_score DESC, l.id
             """
         ).fetchall()
         searched = {brand_key(r["employer"]) for r in con.execute("SELECT DISTINCT employer FROM decision_makers")}
@@ -379,7 +385,8 @@ def run_big_buyers(limit=25, lookups_per_company=1, job_id=None):
                     break
             update_discovery_job(job_id, processed_locations=done, discovered_count=stats["people"],
                                  saved_count=stats["with_email"], failed_locations=failures[-20:])
-            time.sleep(4.5)  # stay under 15 searches / minute
+            # Stay under RocketReach's limits: 15 searches / minute, 50 / hour.
+            time.sleep(75 if len(targets) > 45 else 4.5)
     except Exception as exc:
         update_discovery_job(job_id, status="FAILED", error_message=f"{type(exc).__name__}: {exc}")
         raise

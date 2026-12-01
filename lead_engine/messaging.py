@@ -72,15 +72,45 @@ def build_lead_email(to, subject, body, audience):
     )
 
 
+def mark_shared_address(lead_id, address, subject, created_by=None):
+    """Chain branches often share one email (e.g. customercare@spencers.in).
+    One delivered email reaches all of them, so every other not-yet-approached
+    lead with this address moves to Approached too. Returns how many."""
+    address = (address or "").strip().lower()
+    if not address:
+        return 0
+    init_storage()
+    with get_connection() as con:
+        rows = con.execute(
+            """
+            SELECT l.id FROM contact_recovery l LEFT JOIN lead_outreach o ON o.lead_id = l.id
+            WHERE l.id <> ? AND COALESCE(o.status, 'TO_APPROACH') = 'TO_APPROACH'
+              AND (LOWER(TRIM(COALESCE(l.email, ''))) = ? OR LOWER(TRIM(COALESCE(o.contact_email, ''))) = ?)
+            """,
+            (lead_id, address, address),
+        ).fetchall()
+        lead = con.execute("SELECT business_name FROM contact_recovery WHERE id = ?", (lead_id,)).fetchone()
+    name = lead["business_name"] if lead else "another branch"
+    for row in rows:
+        record_activity(
+            row["id"], "APPROACH", channel="EMAIL",
+            notes=f"Reached through the shared address {address} (email '{subject}' sent for {name})",
+            created_by=created_by,
+        )
+    return len(rows)
+
+
 def record_email_outcome(lead_id, to, subject, audience, status, created_by=None, campaign_id=None):
     """A delivered email is a real approach: move the lead to Approached."""
     source = f"campaign #{campaign_id}" if campaign_id else f"{audience_label(audience, short=True)} template"
     if status == "SENT":
-        return record_activity(
+        result = record_activity(
             lead_id, "APPROACH", channel="EMAIL",
             notes=f"Email sent to {to}: {subject} ({source}, with banner)",
             created_by=created_by,
         )
+        mark_shared_address(lead_id, to, subject, created_by)
+        return result
     return record_activity(
         lead_id, "NOTE",
         notes=f"Test email generated for {to} (not delivered): {subject}",
