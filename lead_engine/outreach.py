@@ -200,7 +200,7 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
                     OR COALESCE(l.website, '') <> '' OR COALESCE(l.social_links, '[]') NOT IN ('', '[]')
                     OR COALESCE(o.contact_phone, '') <> '' OR COALESCE(o.contact_email, '') <> '') AS reachable,
                    COUNT(*) AS total
-            FROM contact_recovery l LEFT JOIN lead_outreach o ON o.lead_id = l.id
+            FROM active_leads l LEFT JOIN lead_outreach o ON o.lead_id = l.id
             GROUP BY stage, segment, tier, reachable
             """
         ).fetchall()
@@ -216,7 +216,7 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
 
         hot_reachable = con.execute(
             """
-            SELECT COUNT(*) FROM contact_recovery l LEFT JOIN lead_outreach o ON o.lead_id = l.id
+            SELECT COUNT(*) FROM active_leads l LEFT JOIN lead_outreach o ON o.lead_id = l.id
             WHERE COALESCE(o.status, 'TO_APPROACH') = 'TO_APPROACH'
               AND UPPER(COALESCE(l.buyer_fit_tier, '')) = 'HIGH'
               AND (COALESCE(l.phone, '') <> '' OR COALESCE(l.email, '') <> '')
@@ -225,7 +225,7 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
 
         reachable_to_approach = con.execute(
             """
-            SELECT COUNT(*) FROM contact_recovery l LEFT JOIN lead_outreach o ON o.lead_id = l.id
+            SELECT COUNT(*) FROM active_leads l LEFT JOIN lead_outreach o ON o.lead_id = l.id
             WHERE COALESCE(o.status, 'TO_APPROACH') = 'TO_APPROACH'
               AND (COALESCE(l.phone, '') <> '' OR COALESCE(l.email, '') <> ''
                    OR COALESCE(l.website, '') <> '' OR COALESCE(l.social_links, '[]') NOT IN ('', '[]')
@@ -237,7 +237,7 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
             """
             SELECT o.lead_id, o.next_follow_up, o.status, o.outcome, o.contact_person, o.designation,
                    l.business_name, l.city, l.category, l.phone, l.email
-            FROM lead_outreach o JOIN contact_recovery l ON l.id = o.lead_id
+            FROM lead_outreach o JOIN active_leads l ON l.id = o.lead_id
             WHERE o.next_follow_up IS NOT NULL AND o.next_follow_up <= ?
               AND COALESCE(o.outcome, '') NOT IN ('NOT_INTERESTED', 'CONVERTED')
             ORDER BY o.next_follow_up ASC LIMIT 25
@@ -248,7 +248,7 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
         recent = con.execute(
             """
             SELECT a.*, l.business_name, l.city, l.category
-            FROM lead_activities a JOIN contact_recovery l ON l.id = a.lead_id
+            FROM lead_activities a JOIN active_leads l ON l.id = a.lead_id
             ORDER BY a.created_at DESC, a.id DESC LIMIT ?
             """,
             (activity_limit,),
@@ -306,7 +306,7 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
             (datetime.now(timezone.utc).date().isoformat(),),
         ).fetchone()[0]
         by_mailbox = con.execute(
-            "SELECT COALESCE(sender, 'care') AS sender, COUNT(*) AS total, "
+            "SELECT COALESCE(sender, 'care') AS sender, COUNT(*) AS total, COUNT(DISTINCT lead_id) AS leads, "
             "SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last_24h "
             "FROM outreach_messages WHERE channel = 'EMAIL' AND status = 'SENT' GROUP BY COALESCE(sender, 'care')",
             ((datetime.now(timezone.utc) - timedelta(hours=24)).isoformat(),),
@@ -320,6 +320,7 @@ def portfolio_summary(follow_up_days=7, activity_limit=20):
         "approaches_today": approaches_today,
         "emails_by_mailbox": [
             {"mailbox": r["sender"], "address": email_settings(r["sender"])["from_email"], "total": r["total"],
+             "leads": r["leads"],
              "last_24h": r["last_24h"] or 0}
             for r in by_mailbox
         ],

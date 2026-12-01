@@ -150,6 +150,9 @@ def lead_filters(
     ),
     source: Optional[Literal["google", "justdial", "indiamart", "tradeindia", "website", "imported", "map",
                              "rocketreach"]] = Query(default=None, description="Lead source section"),
+    archived: Optional[bool] = Query(default=None, description="true = show removed (archived) leads"),
+    mailbox: Optional[Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5"]] = Query(
+        default=None, description="Leads emailed from this sending mailbox"),
 ):
     """Optional segment / location / search filters shared by lead endpoints."""
     filters = {
@@ -168,6 +171,8 @@ def lead_filters(
         "ingredient_user": ingredient_user,
         "big": big,
         "source": source,
+        "archived": archived,
+        "mailbox": mailbox,
     }
     return {key: value for key, value in filters.items() if value is not None}
 
@@ -575,6 +580,20 @@ async def quickreply_webhook(request: Request, token: str = Query(default="")):
 @app.get("/integrations/rocketreach/status")
 def rocketreach_status():
     return rocketreach.status()
+
+
+class ArchiveRequest(BaseModel):
+    archived: bool = True
+    reason: Optional[str] = Field(default=None, max_length=200)
+
+
+@app.post("/leads/{lead_id}/archive")
+def archive_lead(lead_id: int, request: ArchiveRequest):
+    """Remove a lead from the dashboard (or restore it with archived=false)."""
+    from lead_engine.storage import set_archived
+
+    set_archived(lead_id, request.archived, request.reason)
+    return {"ok": True, "archived": request.archived}
 
 
 @app.get("/leads/{lead_id}/decision-makers")

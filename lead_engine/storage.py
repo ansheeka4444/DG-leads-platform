@@ -252,6 +252,9 @@ def init_storage():
             # Google Maps popularity (leads found through the Places API).
             "review_count": "INTEGER DEFAULT 0",
             "rating": "REAL",
+            # 1 = removed from the dashboard (non-food / junk); restorable.
+            "archived": "INTEGER DEFAULT 0",
+            "archived_reason": "TEXT",
         }
 
         for column, definition in buyer_fit_migrations.items():
@@ -292,6 +295,13 @@ def init_storage():
             idx_contact_recovery_ingredient
             ON contact_recovery(ingredient_user, buyer_fit_score)
         """)
+
+        con.execute("CREATE INDEX IF NOT EXISTS idx_messages_recipient ON outreach_messages(recipient)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_messages_sender ON outreach_messages(sender, channel, status)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_contact_recovery_archived ON contact_recovery(archived)")
+        # Funnel / portfolio counts read this view so removed leads never count.
+        con.execute("CREATE VIEW IF NOT EXISTS active_leads AS "
+                    "SELECT * FROM contact_recovery WHERE COALESCE(archived, 0) = 0")
 
         con.execute("""
             CREATE INDEX IF NOT EXISTS
@@ -686,11 +696,25 @@ def _build_filters(
     segment=None, state=None, city_name=None,
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
     stage=None, outcome=None, reachable=None, audience=None, origin=None,
-    ingredient_user=None, big=None, source=None, has_email=None, has_whatsapp=None, prefix="",
+    ingredient_user=None, big=None, source=None, has_email=None, has_whatsapp=None, archived=None,
+    mailbox=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
     params = []
+
+    # Removed (archived) leads only show when asked for explicitly.
+    clauses.append(f"COALESCE({prefix}archived, 0) = ?")
+    params.append(1 if archived else 0)
+
+    if mailbox:
+        # Emailed from this sending mailbox (directly, or via a shared address).
+        clauses.append(
+            "EXISTS (SELECT 1 FROM outreach_messages m WHERE m.channel = 'EMAIL' AND m.status = 'SENT' "
+            f"AND COALESCE(m.sender, 'care') = ? AND (m.lead_id = {prefix}id OR "
+            f"(COALESCE({prefix}email, '') <> '' AND m.recipient = {prefix}email)))"
+        )
+        params.append(mailbox)
 
     if city:
         clauses.append(f"{prefix}city LIKE ?")
@@ -873,7 +897,11 @@ LEAD_SELECT = f"""
         o.contact_person, o.designation, o.contact_phone, o.contact_email,
         o.last_channel, COALESCE(o.approach_count, 0) AS approach_count,
         o.last_contacted_at, o.responded_at, o.next_follow_up,
-        {REACH_SQL} AS reach_score
+        {REACH_SQL} AS reach_score,
+        (SELECT COALESCE(m.sender, 'care') FROM outreach_messages m
+          WHERE m.channel = 'EMAIL' AND m.status = 'SENT'
+            AND (m.lead_id = l.id OR (COALESCE(l.email, '') <> '' AND m.recipient = l.email))
+          ORDER BY m.created_at DESC LIMIT 1) AS emailed_by
     FROM contact_recovery l
     LEFT JOIN whatsapp_consent c ON c.lead_id = l.id
     LEFT JOIN lead_outreach o ON o.lead_id = l.id
@@ -1077,3 +1105,42 @@ def get_contact_evidence(lead_id):
 
     return [dict(row) for row in rows]
 
+
+
+# ------------------------------------------------------------ removed leads
+
+KEEP_CATEGORIES = ("mall", "marketplace", "milk_collection")
+
+
+def archive_junk():
+    """Remove (archive) leads that are not Dhampur Green buyers: buyer-fit 0
+    (non-food shops, parking, ATMs, temples ...). Website / IndiaMART enquiries
+    and leads that are interested or ordered are never removed. Returns count."""
+    init_storage()
+    marks = ", ".join("?" for _ in INBOUND_SOURCES)
+    keep = ", ".join("?" for _ in KEEP_CATEGORIES)
+    with get_connection() as con:
+        cur = con.execute(
+            f"""
+            UPDATE contact_recovery SET archived = 1,
+                archived_reason = 'Not a food / sweetener buyer (buyer fit 0)'
+            WHERE COALESCE(archived, 0) = 0 AND COALESCE(buyer_fit_score, 0) = 0
+              AND COALESCE(source_name, '') NOT IN ({marks})
+              AND COALESCE(category, '') NOT IN ({keep})
+              AND id NOT IN (SELECT lead_id FROM lead_outreach WHERE outcome IN ('INTERESTED', 'CONVERTED'))
+            """,
+            (*INBOUND_SOURCES, *KEEP_CATEGORIES),
+        )
+        con.commit()
+        return cur.rowcount
+
+
+def set_archived(lead_id, archived=True, reason=None):
+    """Remove one lead from the dashboard, or restore it."""
+    init_storage()
+    with get_connection() as con:
+        con.execute(
+            "UPDATE contact_recovery SET archived = ?, archived_reason = ? WHERE id = ?",
+            (1 if archived else 0, (reason or "Removed from the dashboard") if archived else None, int(lead_id)),
+        )
+        con.commit()

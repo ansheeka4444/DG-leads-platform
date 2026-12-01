@@ -74,7 +74,7 @@ _METRICS = f"""
     SUM(CASE WHEN {_INTERESTED} THEN 1 ELSE 0 END) AS interested,
     SUM(CASE WHEN {_CONVERTED} THEN 1 ELSE 0 END) AS converted
 """
-_FROM = "FROM contact_recovery l LEFT JOIN lead_outreach o ON o.lead_id = l.id"
+_FROM = "FROM active_leads l LEFT JOIN lead_outreach o ON o.lead_id = l.id"
 
 
 def source_group(source_name):
@@ -146,7 +146,7 @@ def funnel_report(days=30):
         # ---- traffic: leads added per day by source group
         inflow = {}
         for r in q(
-            "SELECT substr(created_at, 1, 10) AS day, source_name, COUNT(*) AS n FROM contact_recovery "
+            "SELECT substr(created_at, 1, 10) AS day, source_name, COUNT(*) AS n FROM active_leads "
             "WHERE substr(created_at, 1, 10) >= ? GROUP BY day, source_name",
             (since.isoformat(),),
         ):

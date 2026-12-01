@@ -2,7 +2,8 @@
 
 import { Crown, ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Share2, ShieldCheck, Sparkles, Star, Wheat, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useLead } from "@/lib/api";
+import { useArchiveLead, useLead } from "@/lib/api";
+import { useToast } from "./toast";
 import { humanize, safeHttpUrl, SEGMENT_META } from "@/lib/format";
 import type { Channel, Lead } from "@/lib/types";
 import { ComposeEmail } from "./compose-email";
@@ -161,7 +162,13 @@ export function LeadDrawer({
                     <Globe size={15} /> Website
                   </a>
                 )}
+                <RemoveButton lead={lead} />
               </div>
+              {lead.archived ? (
+                <p className="rounded-xl bg-hot-soft px-3 py-2 text-xs text-hot">
+                  Removed from the dashboard: {lead.archived_reason || "not a buyer"}. Use “Restore lead” to bring it back.
+                </p>
+              ) : null}
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3.5 py-2.5">
                 <span className="text-xs font-semibold text-muted">Reachability</span>
@@ -374,5 +381,29 @@ function SocialSection({ lead }: { lead: Lead }) {
         </>
       )}
     </section>
+  );
+}
+
+
+/** Remove a lead that is not a buyer (archived, restorable), or restore it. */
+function RemoveButton({ lead }: { lead: Lead }) {
+  const archive = useArchiveLead();
+  const toast = useToast();
+  const removed = Boolean(lead.archived);
+  return (
+    <button
+      type="button"
+      className="btn-ghost text-hot"
+      disabled={archive.isPending}
+      onClick={() => {
+        if (!removed && !window.confirm(`Remove "${lead.business_name}" from the dashboard? It can be restored from Removed leads.`)) return;
+        archive.mutate(
+          { id: lead.id, archived: !removed },
+          { onSuccess: () => toast(removed ? "Lead restored" : "Lead removed"), onError: (e) => toast(e.message, "error") },
+        );
+      }}
+    >
+      {removed ? "Restore lead" : "Remove lead"}
+    </button>
   );
 }

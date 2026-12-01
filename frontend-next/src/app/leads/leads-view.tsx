@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { downloadFile, toQuery, useFacets, useLeads } from "@/lib/api";
+import { downloadFile, toQuery, useEmailAccounts, useFacets, useLeads } from "@/lib/api";
 import { formatDay, formatNumber, humanize, OUTCOME_META, percent, relativeTime, SEGMENT_META, STAGE_META, todayISO } from "@/lib/format";
 import type { Lead, LeadFilters, Outcome, Segment, SortOrder, Stage, Tier } from "@/lib/types";
 import { useDebouncedCallback, useUrlState } from "@/lib/use-url-state";
@@ -54,6 +54,8 @@ const DEFAULTS = {
   ingredient: "",
   big: "",
   source: "",
+  mailbox: "",
+  removed: "",
   act: "",
   stage: "",
   outcome: "",
@@ -141,11 +143,25 @@ function SegmentTabs({
 
 /* ---------------- table / cards ---------------- */
 
+/** "via Mailbox 2 · horeca@…" for leads emailed from one of the sending mailboxes. */
+function EmailedBy({ mailbox }: { mailbox?: string | null }) {
+  const accounts = useEmailAccounts();
+  if (!mailbox) return null;
+  const box = accounts.data?.accounts.find((a) => a.account === mailbox);
+  return (
+    <div className="text-[11px] font-semibold text-b2b" title={box?.address}>
+      ✉ via {box?.label ?? mailbox}
+      {box?.address ? ` · ${box.address.split("@")[0]}@` : ""}
+    </div>
+  );
+}
+
 function OutreachCell({ lead }: { lead: Lead }) {
   const overdue = lead.next_follow_up && lead.next_follow_up < todayISO();
   return (
     <div className="space-y-1">
       <StageBadge stage={lead.outreach_status} outcome={lead.outreach_outcome} />
+      <EmailedBy mailbox={lead.emailed_by} />
       {lead.next_follow_up ? (
         <div className={cn("text-[11px] font-semibold", overdue ? "text-hot" : "text-muted")}>
           {overdue ? "Overdue · " : "Follow-up "}
@@ -382,10 +398,12 @@ export function LeadsView() {
       ingredient_user: state.ingredient === "1" ? "true" : "",
       big: state.big === "1" ? "true" : "",
       source: state.source,
+      mailbox: state.mailbox,
+      archived: state.removed === "1" ? "true" : "",
       stage: state.stage as Stage | "",
       outcome: state.outcome as Outcome | "",
     }),
-    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source],
+    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.removed],
   );
 
   const leads = useLeads(filters, page, pageSize, state.sort as SortOrder);
@@ -419,6 +437,8 @@ export function LeadsView() {
   const stateOptions = facets.data?.states ?? [];
   const cityOptions = facets.data?.cities ?? [];
   const audienceOptions = facets.data?.audiences ?? [];
+  const emailAccounts = useEmailAccounts();
+  const mailboxOptions = (emailAccounts.data?.accounts ?? []).filter((a) => a.address);
   const [adding, setAdding] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [waBulkOpen, setWaBulkOpen] = useState(false);
@@ -435,6 +455,8 @@ export function LeadsView() {
   if (state.ingredient) chips.push(["ingredient", "Ingredient users"]);
   if (state.big) chips.push(["big", "Big buyers"]);
   if (state.source) chips.push(["source", SOURCE_LABELS[state.source] ?? state.source]);
+  if (state.mailbox) chips.push(["mailbox", `Emailed from ${mailboxOptions.find((m) => m.account === state.mailbox)?.address ?? state.mailbox}`]);
+  if (state.removed) chips.push(["removed", "Removed leads"]);
   if (state.contact) chips.push(["contact", "Has phone/email"]);
   if (state.stage) chips.push(["stage", STAGE_META[state.stage as Stage]?.label ?? state.stage]);
   if (state.outcome) chips.push(["outcome", OUTCOME_META[state.outcome as Outcome]?.label ?? state.outcome]);
@@ -525,6 +547,15 @@ export function LeadsView() {
               stateFilter={state.state}
               onSelect={(city, cityState) => update(city ? { city, state: cityState || state.state } : { city: "" })}
             />
+
+            <select aria-label="Emailed from" className="field" value={state.mailbox} onChange={(e) => update({ mailbox: e.target.value })}>
+              <option value="">Emailed from: any mailbox</option>
+              {mailboxOptions.map((m) => (
+                <option key={m.account} value={m.account}>
+                  Emailed from {m.label} · {m.address}
+                </option>
+              ))}
+            </select>
 
             <select aria-label="Business type" className="field" value={state.audience} onChange={(e) => update({ audience: e.target.value, category: "" })}>
               <option value="">All business types</option>

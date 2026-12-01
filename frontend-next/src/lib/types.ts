@@ -62,6 +62,10 @@ export interface Lead {
   size_score?: number;
   size_reasons?: string[];
   big_buyer?: boolean;
+  /** Sending mailbox that emailed this lead: care / horeca / horeca2 / mailbox4 / mailbox5 */
+  emailed_by?: string | null;
+  archived?: number;
+  archived_reason?: string | null;
   /** Google Maps popularity */
   review_count?: number;
   rating?: number | null;
@@ -120,7 +124,7 @@ export interface PortfolioSummary {
   /** Every approach made (follow-ups included) */
   approaches_total?: number;
   approaches_today?: number;
-  emails_by_mailbox?: Array<{ mailbox: string; address: string; total: number; last_24h: number }>;
+  emails_by_mailbox?: Array<{ mailbox: string; address: string; total: number; leads?: number; last_24h: number }>;
   total_leads: number;
   stages: Record<Stage, number>;
   outcomes: Record<Outcome, number>;
@@ -226,6 +230,10 @@ export interface LeadFilters {
   big?: "true" | "";
   /** Lead source section: google, justdial, website, rocketreach, ... */
   source?: string;
+  /** "true" = removed (archived) leads */
+  archived?: "true" | "";
+  /** Leads emailed from this mailbox */
+  mailbox?: string;
 }
 
 export interface AudienceOption {

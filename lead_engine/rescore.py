@@ -13,7 +13,7 @@ import argparse
 from collections import Counter
 
 from .size import update_size_scores
-from .storage import REFRESH_COLUMNS, REFRESH_SQL, get_connection, init_storage, refresh_buyer_fit
+from .storage import REFRESH_COLUMNS, REFRESH_SQL, archive_junk, get_connection, init_storage, refresh_buyer_fit
 
 
 def rescore_all(dry_run=False):
@@ -41,6 +41,7 @@ def rescore_all(dry_run=False):
             con.executemany(REFRESH_SQL, updates)
             con.commit()
             big = update_size_scores(con)
+    removed = archive_junk() if not dry_run else 0
 
     return {
         "total": len(rows),
@@ -48,6 +49,7 @@ def rescore_all(dry_run=False):
         "after": dict(after),
         "ingredient_users": ingredient_users,
         "big": big,
+        "removed": removed,
     }
 
 
@@ -60,6 +62,8 @@ def main():
     for tier in ("HIGH", "MEDIUM", "LOW"):
         print(f"  {tier:<6} {result['before'].get(tier, 0):>6} -> {result['after'].get(tier, 0):>6}")
     print(f"  Ingredient users (make products with sugar / jaggery): {result['ingredient_users']}")
+    if result.get("removed"):
+        print(f"  Removed (archived) non-buyer leads: {result['removed']}")
     if result["big"] is not None:
         print(f"  Big buyers by size (chains, companies, factories): {result['big']}")
     print("(dry run, nothing written)" if args.dry_run else "Database updated.")

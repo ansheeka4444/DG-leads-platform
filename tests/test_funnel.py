@@ -196,3 +196,34 @@ def test_bounced_address_is_skipped(client, ids):
     p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email"}).json()
     assert p["skipped"]["bounced"] == 1
     assert "Sunrise Bakery" not in [r["business_name"] for r in p["sample"]]
+
+
+# --------------------------------------------- removed leads & sending mailbox
+
+def test_junk_leads_are_removed_and_restorable(client, ids):
+    removed = storage.archive_junk()
+    assert removed == 1  # the plywood trader (buyer fit 0)
+    names = [i["business_name"] for i in client.get("/leads", params={"show": "all"}).json()["items"]]
+    assert "Bharat Plywood Traders" not in names
+    gone = client.get("/leads", params={"archived": "true", "show": "all"}).json()["items"]
+    assert [i["business_name"] for i in gone] == ["Bharat Plywood Traders"]
+    assert client.get("/analytics/funnel").json()["funnel"][0]["count"] == 4  # counts skip removed leads
+
+    client.post(f"/leads/{ids['plywood']}/archive", json={"archived": False})
+    assert client.get("/leads", params={"archived": "true"}).json()["total"] == 0
+
+
+def test_hotel_with_non_food_word_is_kept():
+    lead = scored("The Eden Park Boutique Hotel", "hotel", phone="+919811122233")
+    assert lead.buyer_fit_score > 0
+
+
+def test_emailed_by_mailbox(client, ids):
+    log_message(ids["sweets"], "EMAIL", "bakery", "a@agarwalsweets.in", "Hi", "Body", "SENT", sender="horeca2")
+    log_message(ids["bakery"], "EMAIL", "bakery", "hello@sunrise.in", "Hi", "Body", "SENT", sender="care")
+    by_name = {i["business_name"]: i for i in client.get("/leads", params={"show": "all"}).json()["items"]}
+    assert by_name["Agarwal Sweets"]["emailed_by"] == "horeca2"
+    assert by_name["Sunrise Bakery"]["emailed_by"] == "care"
+    assert by_name["Fresh Mart"]["emailed_by"] is None
+    only = client.get("/leads", params={"mailbox": "horeca2", "show": "all"}).json()["items"]
+    assert [i["business_name"] for i in only] == ["Agarwal Sweets"]

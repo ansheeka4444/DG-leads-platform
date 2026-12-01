@@ -533,6 +533,18 @@ export interface MailboxStatus {
   remaining_today: number;
 }
 
+export function useArchiveLead() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, archived }: { id: number; archived: boolean }) =>
+      postJSON<{ ok: boolean; archived: boolean }>(`/leads/${id}/archive`, { archived }),
+    onSuccess: (_d, { id }) => {
+      for (const key of ["leads", "facets", "portfolio", "funnel"]) void client.invalidateQueries({ queryKey: [key] });
+      void client.invalidateQueries({ queryKey: ["lead", id] });
+    },
+  });
+}
+
 export function useEmailAccounts() {
   return useQuery({
     queryKey: ["email-accounts"],

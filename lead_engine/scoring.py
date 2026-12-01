@@ -54,6 +54,14 @@ CATEGORY_WEIGHTS = {
     # Drinks makers (sugar / jaggery for brewing, liqueurs, soft drinks).
     "brewery_industry": 45, "distillery_industry": 45,
     "brewery": 40, "distillery": 40, "winery": 30, "frozen_food": 20,
+    # Retail chains / cooperatives that OSM tags as markets.
+    "mall": 15, "marketplace": 10, "milk_collection": 20,
+}
+
+FOOD_SERVICE_CATEGORIES = {
+    "restaurant", "cafe", "fast_food", "food_court", "hotel", "motel", "guest_house", "resort", "caterer",
+    "bakery", "pastry", "confectionery", "chocolate", "ice_cream", "dairy", "food_industry",
+    "beverages_industry", "food_manufacturer", "food_factory", "brewery", "distillery",
 }
 
 # Businesses that put sugar / jaggery / brown sugar INTO what they make -
@@ -335,8 +343,11 @@ def qualify_buyer(lead):
     # A non-food word wins over generic trade words ("Bharat Auto Traders");
     # only an explicit food/product word keeps the lead relevant.
     sweetener_demand = any(k in ("sugar", "jaggery", "khandsari") for k in bulk)
+    # "The Eden Park Boutique Hotel", "Iron Hill" (restaurant): the category already
+    # says food business, so a stray word in the name does not make it non-food.
+    food_category = category_key in FOOD_SERVICE_CATEGORIES
     if non_buyer or (unrelated and not product and not ingredient and not mentions_dhampur
-                     and not sweetener_demand):
+                     and not sweetener_demand and not food_category):
         score = 0
         ingredient_user = False
         reasons.append("Business appears unrelated to target products")

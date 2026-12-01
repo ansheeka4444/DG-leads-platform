@@ -22,6 +22,7 @@ import {
   MapPin,
   Building,
   ShoppingBag,
+  Trash2,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -67,10 +68,16 @@ const NAV: NavItem[] = [
     match: (p, q) => isLeads(p) && q.get("source") === "website",
   },
   {
+    href: "/leads/?removed=1&show=all&sort=recent",
+    label: "Removed leads",
+    icon: Trash2,
+    match: (p, q) => isLeads(p) && q.get("removed") === "1",
+  },
+  {
     href: "/leads/",
     label: "Leads",
     icon: Users,
-    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && q.get("big") !== "1" && !q.get("source"),
+    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox"),
   },
   {
     href: "/leads/?tier=HIGH&sort=fit",
