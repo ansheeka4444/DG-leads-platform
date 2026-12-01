@@ -453,12 +453,13 @@ export function useCampaignPreview(
   enabled: boolean,
   channel: CampaignChannel = "email",
   sender: EmailSender = "care",
+  bestOnly = false,
 ) {
   return useQuery({
-    queryKey: ["campaign-preview", channel, filters, skipAlreadyEmailed, sender],
+    queryKey: ["campaign-preview", channel, filters, skipAlreadyEmailed, sender, bestOnly],
     enabled,
     queryFn: () =>
-      postJSON<CampaignPreview>("/campaigns/preview", { filters, channel, skip_already_emailed: skipAlreadyEmailed, sender }),
+      postJSON<CampaignPreview>("/campaigns/preview", { filters, channel, skip_already_emailed: skipAlreadyEmailed, sender, best_only: bestOnly }),
     staleTime: 0,
   });
 }
@@ -472,6 +473,7 @@ export function useStartCampaign() {
       skip_already_emailed: boolean;
       created_by?: string | null;
       sender?: EmailSender;
+      best_only?: boolean;
     }) =>
       postJSON<EmailCampaign>("/campaigns", body),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["campaigns"] }),

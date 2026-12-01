@@ -37,7 +37,7 @@ from lead_engine.whatsapp_routes import router as whatsapp_router
 from lead_engine.whatsapp_storage import init_whatsapp_storage
 from lead_engine.outreach_routes import router as outreach_router
 from lead_engine.indiamart import AutoSync
-from lead_engine import campaigns
+from lead_engine import campaigns, lead_quality
 
 
 _indiamart_sync = AutoSync()
@@ -57,6 +57,10 @@ async def lifespan(_app):
         learning.train()  # priority weights from real replies / bounces
     except Exception:
         learning.load()
+    try:
+        lead_quality.update_all()  # reply chance of every lead (writes only changes)
+    except Exception:
+        pass  # grades stay as they were
     _reply_check.start()  # checks the outreach mailbox when Gmail is connected
     _web_refresh.start()  # website / Google search data once the Google key is uploaded
     yield
@@ -153,6 +157,8 @@ def lead_filters(
     archived: Optional[bool] = Query(default=None, description="true = show removed (archived) leads"),
     mailbox: Optional[Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5"]] = Query(
         default=None, description="Leads emailed from this sending mailbox"),
+    quality: Optional[Literal["best", "A", "B", "C", "D"]] = Query(
+        default=None, description="Reply chance grade; best = A + B"),
 ):
     """Optional segment / location / search filters shared by lead endpoints."""
     filters = {
@@ -173,6 +179,7 @@ def lead_filters(
         "source": source,
         "archived": archived,
         "mailbox": mailbox,
+        "quality": quality,
     }
     return {key: value for key, value in filters.items() if value is not None}
 

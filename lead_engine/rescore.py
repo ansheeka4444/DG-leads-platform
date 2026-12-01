@@ -42,6 +42,10 @@ def rescore_all(dry_run=False):
             con.commit()
             big = update_size_scores(con)
     removed = archive_junk() if not dry_run else 0
+    if not dry_run:
+        from .lead_quality import update_all
+
+        update_all()
 
     return {
         "total": len(rows),

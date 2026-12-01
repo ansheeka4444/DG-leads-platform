@@ -4,7 +4,9 @@ Per-lead outreach drafts and email sending (banner + category template).
 
 from datetime import datetime, timezone
 
-from . import emailer
+import re
+
+from . import emailer, lead_quality
 from .audiences import AUDIENCES, audience_label
 from .message_templates import (
     fill,
@@ -24,19 +26,42 @@ def banner_url(audience):
     return f"/outreach/banner/{audience}?v={version}"
 
 
+_FORM_RE = re.compile(r"contact form \(([^)]*)\):\s*(.+)", re.S | re.I)
+
+
+def personalise_enquiry(lead, subject, body):
+    """Buyers who wrote to us get an answer to what they asked, not a cold intro."""
+    match = _FORM_RE.search(lead.get("notes") or "")
+    if lead.get("source_name") != lead_quality.INBOUND_FORM or not match:
+        return subject, body
+    if lead_quality.classify_enquiry(lead["notes"]) in ("shopper", "seller"):
+        return subject, body
+    when, wrote = match.group(1).strip(), " ".join(match.group(2).split())
+    if len(wrote) > 180:
+        wrote = wrote[:180].rsplit(" ", 1)[0] + "..."
+    greeting, _, rest = body.partition("\n\n")
+    opening = (f'You wrote to us through our website on {when}:\n"{wrote}"\n\n'
+               "We would like to help with this. Please reply with three details and we will send you the price:\n"
+               "- Product and pack size\n- Quantity (per order or per month)\n- Delivery city\n\n")
+    rest = re.sub(r"^Greetings from Dhampur Green!\s*", "", rest)
+    return f"Your enquiry to Dhampur Green ({when})", f"{greeting}\n\n{opening}{rest}"
+
+
 def draft_for_lead(lead, audience=None, sender_name=None):
     """Template for the lead's business type, filled with its details."""
     key = audience if audience in AUDIENCES else lead.get("audience")
     template = get_template(key)
     values = lead_values({**lead, "audience": template["audience"]}, sender_name)
-    email_to = (lead.get("contact_email") or lead.get("email") or "").strip()
+    email_to = lead_quality.best_email(lead, lead_quality.load_context())[0]
+    subject, email_body = personalise_enquiry(
+        lead, fill(template["email_subject"], values), fill(template["email_body"], values))
     return {
         "lead_id": lead["id"],
         "audience": template["audience"],
         "audience_label": template["label"],
         "email_to": email_to if emailer.is_valid_email(email_to) else "",
-        "email_subject": fill(template["email_subject"], values),
-        "email_body": fill(template["email_body"], values),
+        "email_subject": subject,
+        "email_body": email_body,
         "whatsapp_body": fill(template["whatsapp_body"], values),
         "whatsapp_number": lead.get("whatsapp_number") or "",
         "banner_url": banner_url(template["audience"]),

@@ -255,6 +255,10 @@ def init_storage():
             # 1 = removed from the dashboard (non-food / junk); restorable.
             "archived": "INTEGER DEFAULT 0",
             "archived_reason": "TEXT",
+            # Reply chance (A-D), see lead_engine/lead_quality.py.
+            "quality_score": "INTEGER",
+            "quality_grade": "TEXT",
+            "quality_reasons": "TEXT DEFAULT '[]'",
         }
 
         for column, definition in buyer_fit_migrations.items():
@@ -697,7 +701,7 @@ def _build_filters(
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
     stage=None, outcome=None, reachable=None, audience=None, origin=None,
     ingredient_user=None, big=None, source=None, has_email=None, has_whatsapp=None, archived=None,
-    mailbox=None, prefix="",
+    mailbox=None, quality=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
@@ -706,6 +710,11 @@ def _build_filters(
     # Removed (archived) leads only show when asked for explicitly.
     clauses.append(f"COALESCE({prefix}archived, 0) = ?")
     params.append(1 if archived else 0)
+
+    if quality:
+        grades = {"best": ("A", "B")}.get(quality.strip().lower(), (quality.strip().upper(),))
+        clauses.append(f"{prefix}quality_grade IN ({', '.join('?' for _ in grades)})")
+        params.extend(grades)
 
     if mailbox:
         # Emailed from this sending mailbox (directly, or via a shared address).
@@ -840,7 +849,8 @@ def _build_filters(
 
 def _decode_lead(row):
     item = dict(row)
-    for field in ("contact_source_urls", "social_links", "buyer_fit_keywords", "buyer_fit_reasons", "web_signals", "size_reasons"):
+    for field in ("contact_source_urls", "social_links", "buyer_fit_keywords", "buyer_fit_reasons", "web_signals", "size_reasons",
+                  "quality_reasons"):
         try:
             item[field] = json.loads(item[field] or "[]")
         except (TypeError, ValueError):
@@ -912,12 +922,14 @@ SORT_ORDERS = {
     "fit": "COALESCE(l.buyer_fit_score, 0) DESC, l.score DESC, l.id DESC",
     "big": "COALESCE(l.size_score, 0) DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
     # Best next lead to approach: fit 50%, size 30%, reachability 20%,
-    # +10 for ingredient users.
+    # +10 for ingredient users, plus the reply chance (lead_quality).
     "priority": (
         "(COALESCE(l.buyer_fit_score, 0) * 5 + COALESCE(l.size_score, 0) * 3 + reach_score * 2) / 10.0 "
         "+ CASE WHEN COALESCE(l.ingredient_user, 0) = 1 THEN 10 ELSE 0 END "
+        "+ COALESCE(l.quality_score, 0) / 3.0 "
         "+ lead_learned_bonus(l.category, l.business_name) DESC, l.id DESC"
     ),
+    "reply": "COALESCE(l.quality_score, 0) DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
     "reach": "reach_score DESC, COALESCE(l.buyer_fit_score, 0) DESC, l.id DESC",
     "contacted": "o.last_contacted_at IS NULL, o.last_contacted_at DESC, l.id DESC",
     "followup": "o.next_follow_up IS NULL, o.next_follow_up ASC, COALESCE(l.buyer_fit_score, 0) DESC",

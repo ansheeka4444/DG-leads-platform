@@ -9,7 +9,8 @@ For every message from an address we emailed:
   - a real reply      -> lead moves to Replied (outcome "Follow up"),
                          follow-up date = today, so someone answers it
   - "unsubscribe"     -> Replied / Not interested (no more outreach)
-  - out-of-office     -> noted only, the lead stays Approached
+  - out-of-office, automatic ticket -> noted only, the lead stays Approached
+  - customer care desk -> noted only: a ticket answer is not a buyer's reply
   - bounce (mailer-daemon, X-Failed-Recipients) -> noted as bounced
 Each message is handled once (reply_events table).
 """
@@ -26,6 +27,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 
 from .emailer import ACCOUNTS, DEFAULT_ACCOUNT, email_settings
+from .lead_quality import email_desk
 from .outreach import CLOSED_OUTCOMES, record_activity
 from .storage import get_connection, init_storage
 
@@ -33,8 +35,18 @@ STATE_KEY = "reply_tracker"
 LOOKBACK_DAYS = 21
 MAX_MESSAGES = 1500
 AUTO_REPLY_RE = re.compile(
-    r"^(automatic reply|auto[- ]?reply|auto:|out of (the )?office|autoreply|away from|on leave|vacation)", re.I
+    r"^(automatic reply|auto[- ]?reply|auto:|out of (the )?office|autoreply|away from|on leave|vacation)"
+    r"|\bticket (received|id\b|no\b|number|created)|ticket has been (created|received)|acknowledg(e)?ment"
+    r"|^thank(s| you) for (contacting|writing|reaching)|case (closure|number)|self service portal", re.I
 )
+
+
+def is_automatic(message):
+    """Headers that mail systems put on messages no person wrote."""
+    auto = (message.get("Auto-Submitted") or "").strip().lower()
+    precedence = (message.get("Precedence") or "").strip().lower()
+    return bool((auto and auto != "no") or precedence in ("auto_reply", "bulk", "junk", "list")
+                or message.get("X-Autoreply") or message.get("X-Autorespond"))
 UNSUBSCRIBE_RE = re.compile(r"\b(unsubscribe|remove me|stop (sending|emailing)|do not (contact|email))\b", re.I)
 BOUNCE_SENDERS = ("mailer-daemon", "postmaster", "mail delivery")
 
@@ -132,7 +144,8 @@ def fetch_headers(settings, since):
         for start in range(0, len(ids), 200):
             chunk = b",".join(ids[start:start + 200])
             typ, parts = box.fetch(
-                chunk, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID X-FAILED-RECIPIENTS)])"
+                chunk, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID X-FAILED-RECIPIENTS "
+                "AUTO-SUBMITTED PRECEDENCE X-AUTOREPLY X-AUTORESPOND)])"
             )
             if typ != "OK":
                 continue
@@ -165,8 +178,10 @@ def classify(message):
         return "bounce", addresses, subject, when, message_id
     if UNSUBSCRIBE_RE.search(subject):
         return "unsubscribe", [sender], subject, when, message_id
-    if AUTO_REPLY_RE.search(subject):
+    if AUTO_REPLY_RE.search(subject) or is_automatic(message):
         return "auto_reply", [sender], subject, when, message_id
+    if email_desk(sender) == "wrong_desk":
+        return "desk_reply", [sender], subject, when, message_id
     return "reply", [sender], subject, when, message_id
 
 
@@ -182,9 +197,37 @@ def _after_send(when, first_sent):
         return True
 
 
+def undo_false_reply(con, lead_id):
+    """Back to Approached when every "reply" of the lead turned out to be a
+    ticket. Anything a person recorded on the lead is left alone."""
+    state = con.execute("SELECT status, outcome FROM lead_outreach WHERE lead_id = ?", (lead_id,)).fetchone()
+    if not state or (state["status"], state["outcome"]) != ("REVERTED", "FOLLOW_UP"):
+        return False
+    real = con.execute("SELECT 1 FROM reply_events WHERE lead_id = ? AND kind IN ('reply', 'unsubscribe')",
+                       (lead_id,)).fetchone()
+    manual = con.execute("SELECT 1 FROM lead_activities WHERE lead_id = ? AND activity_type = 'RESPONSE' "
+                         "AND NOT (COALESCE(notes, '') LIKE 'Replied by email:%' AND created_by IS NULL)",
+                         (lead_id,)).fetchone()
+    if real or manual:
+        return False
+    con.execute("UPDATE lead_activities SET activity_type = 'NOTE', outcome = NULL, "
+                "notes = 'Ticket / customer care, not a buyer reply: ' || substr(notes, 19) "
+                "WHERE lead_id = ? AND activity_type = 'RESPONSE'", (lead_id,))
+    con.execute("UPDATE lead_outreach SET status = 'APPROACHED', outcome = NULL, responded_at = NULL, updated_at = ? "
+                "WHERE lead_id = ?", (datetime.now(timezone.utc).isoformat(), lead_id))
+    con.commit()
+    return True
+
+
 def apply_message(con, sent, kind, addresses, subject, when, message_id):
     """Record one classified message; returns the kind applied or None."""
-    if con.execute("SELECT 1 FROM reply_events WHERE message_id = ?", (message_id,)).fetchone():
+    seen = con.execute("SELECT kind, lead_id FROM reply_events WHERE message_id = ?", (message_id,)).fetchone()
+    if seen:
+        # Counted as a buyer's reply before tickets were recognised: correct it.
+        if seen["kind"] == "reply" and kind in ("auto_reply", "desk_reply"):
+            con.execute("UPDATE reply_events SET kind = ? WHERE message_id = ?", (kind, message_id))
+            con.commit()
+            return "corrected" if undo_false_reply(con, seen["lead_id"]) else None
         return None
     match = next(((a, sent[a]) for a in addresses if a in sent), None)
     if match is None or not _after_send(when, match[1][1]):
@@ -206,6 +249,9 @@ def apply_message(con, sent, kind, addresses, subject, when, message_id):
                         notes=f"Email bounced: {address} does not accept mail - find another contact")
     elif kind == "auto_reply":
         record_activity(lead_id, "NOTE", channel="EMAIL", notes=f"Auto-reply received: {short}")
+    elif kind == "desk_reply":
+        record_activity(lead_id, "NOTE", channel="EMAIL",
+                        notes=f"Customer care answered (not a buyer): {short} - read it, it may name the purchase contact")
     elif kind == "unsubscribe":
         record_activity(lead_id, "RESPONSE", channel="EMAIL", outcome="NOT_INTERESTED",
                         notes=f"Unsubscribe request by email: {short}")
@@ -223,7 +269,8 @@ def apply_message(con, sent, kind, addresses, subject, when, message_id):
 def check_replies(days=LOOKBACK_DAYS):
     init_storage()
     boxes = connected_mailboxes()
-    counts = {"reply": 0, "unsubscribe": 0, "auto_reply": 0, "bounce": 0, "scanned": 0}
+    counts = {"reply": 0, "unsubscribe": 0, "auto_reply": 0, "desk_reply": 0, "corrected": 0,
+              "bounce": 0, "scanned": 0}
     errors = []
     with get_connection() as con:
         con.execute(CREATE_EVENTS)
@@ -254,7 +301,7 @@ def check_replies(days=LOOKBACK_DAYS):
         result = {
             "status": "OK",
             "message": (f"{counts['reply']} new replies, {counts['unsubscribe']} unsubscribes, "
-                        f"{counts['bounce']} bounces, {counts['auto_reply']} auto-replies "
+                        f"{counts['bounce']} bounces, {counts['auto_reply'] + counts['desk_reply']} tickets / auto-replies "
                         f"(checked {counts['scanned']} emails in {len(boxes)} mailbox{'es' if len(boxes) > 1 else ''})"
                         + (f"; problems: {'; '.join(errors)}" if errors else "")),
             "at": datetime.now(timezone.utc).isoformat(),
@@ -295,6 +342,12 @@ class AutoCheck:
                     from .learning import train  # re-learn which buyer types reply
 
                     train()
+                except Exception:
+                    pass
+                try:
+                    from .lead_quality import update_all  # new leads and contacts get a reply chance
+
+                    update_all()
                 except Exception:
                     pass
             self._stop.wait(check_minutes() * 60)

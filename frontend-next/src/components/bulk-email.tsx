@@ -15,6 +15,8 @@ const SKIP_LABELS: Record<string, string> = {
   no_email: "No email address",
   bounced: "Email bounced before (address does not exist)",
   invalid_email: "Undeliverable address (dead domain, typo or placeholder)",
+  wrong_desk: "Customer care / HR desk, directory, shopper or seller",
+  low_quality: "Low reply chance (grade C / D)",
   closed: "Not interested / already a customer",
   already_emailed: "Emailed in the last 3 days, or already followed up",
   duplicate_email: "Same email as another lead",
@@ -52,6 +54,7 @@ export function BulkEmailDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const toast = useToast();
   const [skipEmailed, setSkipEmailed] = useState(true);
+  const [bestOnly, setBestOnly] = useState(true);
   const [author, setAuthor] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [campaignId, setCampaignId] = useState<number | null>(null);
@@ -61,7 +64,7 @@ export function BulkEmailDialog({
   // Default: every lead from each connected mailbox (no split) when more than one is connected.
   const activeSender: EmailSender = sender ?? (connectedBoxes.length > 1 ? "each" : "care");
 
-  const preview = useCampaignPreview(filters, skipEmailed, open && campaignId === null, channel, activeSender);
+  const preview = useCampaignPreview(filters, skipEmailed, open && campaignId === null, channel, activeSender, !isWa && bestOnly);
   const start = useStartCampaign();
   const cancel = useCancelCampaign();
   const campaign = useCampaign(campaignId);
@@ -107,7 +110,7 @@ export function BulkEmailDialog({
       /* storage unavailable */
     }
     start.mutate(
-      { filters, channel, skip_already_emailed: skipEmailed, created_by: author.trim() || null, sender: activeSender },
+      { filters, channel, skip_already_emailed: skipEmailed, created_by: author.trim() || null, sender: activeSender, best_only: !isWa && bestOnly },
       {
         onSuccess: (created) => {
           setCampaignId(created.id);
@@ -307,6 +310,20 @@ export function BulkEmailDialog({
                     <input type="checkbox" checked={skipEmailed} onChange={(e) => setSkipEmailed(e.target.checked)} className="size-4 accent-[var(--brand)]" />
                     {isWa ? "Skip leads already messaged on WhatsApp" : isEach ? "Skip mailboxes that already emailed the lead" : "Skip leads that already got an email"}
                   </label>
+                  {!isWa && (
+                    <label className="flex items-center gap-2 text-sm" title="Reply chance A or B: the message reaches an owner, buyer or somebody who wrote to us">
+                      <input
+                        type="checkbox"
+                        checked={bestOnly}
+                        onChange={(e) => {
+                          setBestOnly(e.target.checked);
+                          setConfirmed(false);
+                        }}
+                        className="size-4 accent-[var(--brand)]"
+                      />
+                      Best leads only (reply chance A / B)
+                    </label>
+                  )}
                   <label className="block">
                     <span className="sr-only">Your name (signature)</span>
                     <input className="field h-9 text-sm" value={author} maxLength={80} onChange={(e) => setAuthor(e.target.value)} placeholder="Your name for the signature" />

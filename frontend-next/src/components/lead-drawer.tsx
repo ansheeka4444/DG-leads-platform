@@ -184,6 +184,12 @@ export function LeadDrawer({
                   </h3>
                   <FitMeter score={lead.buyer_fit_score} tier={lead.buyer_fit_tier} />
                 </div>
+                {lead.quality_grade && (
+                  <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-xs">
+                    <b>Reply chance {lead.quality_grade}</b>
+                    {(lead.quality_reasons ?? []).length > 0 && <span className="text-muted"> · {(lead.quality_reasons ?? []).join(" · ")}</span>}
+                  </p>
+                )}
                 {lead.buyer_fit_reasons.length > 0 && (
                   <ul className="mt-3 space-y-1.5 text-sm text-muted">
                     {lead.buyer_fit_reasons.map((reason) => (

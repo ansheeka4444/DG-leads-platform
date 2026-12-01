@@ -28,7 +28,7 @@ import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import emailer, quickreply, whatsapp
+from . import emailer, lead_quality, quickreply, whatsapp
 from .email_quality import check_many
 from .audiences import audience_label
 from .message_templates import get_template, resolve_banner
@@ -44,13 +44,14 @@ MAX_CONSECUTIVE_FAILURES = 5
 FILTER_KEYS = {
     "segment", "state", "city_name", "category", "search", "min_buyer_fit", "tier",
     "has_contact", "stage", "outcome", "reachable", "audience", "origin", "ingredient_user", "big", "source", "mailbox",
+    "quality",
 }
 BOOL_KEYS = {"reachable", "has_contact", "ingredient_user", "big"}
 INT_KEYS = {"min_buyer_fit"}
 
 # Skip reasons per channel, in display order.
 SKIP_KEYS = {
-    "email": ("no_email", "invalid_email", "not_relevant", "bounced", "closed", "already_emailed", "duplicate_email",
+    "email": ("no_email", "invalid_email", "not_relevant", "wrong_desk", "low_quality", "bounced", "closed", "already_emailed", "duplicate_email",
               "over_daily_limit"),
     "whatsapp": ("no_whatsapp", "not_relevant", "no_consent", "closed", "already_messaged", "duplicate_number",
                  "over_daily_limit"),
@@ -272,14 +273,6 @@ def assign_senders(eligible, accounts, capacity, history):
     return chosen, over
 
 
-def recipient_email(lead):
-    """Decision maker's email first, then the business email."""
-    for value in (lead.get("contact_email"), lead.get("email")):
-        if emailer.is_valid_email(value):
-            return value.strip()
-    return ""
-
-
 def _provider_status(channel, sender=emailer.DEFAULT_ACCOUNT):
     if channel == "email" and sender in (SENDER_ALL, SENDER_EACH):
         use = email_senders(sender)
@@ -323,7 +316,7 @@ def _recipient(lead, address, channel, **extra):
     }
 
 
-def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DEFAULT_ACCOUNT):
+def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DEFAULT_ACCOUNT, best_only=False):
     """Who would receive the campaign, who is skipped and why."""
     channel = _channel(channel)
     init_storage()
@@ -343,9 +336,13 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
     skipped[no_address] += max(0, matching - len(leads))
     eligible, seen = [], set()
     # Email quality: typo fixes, junk addresses and dead domains (one DNS check per domain).
-    quality = check_many([a for a in (recipient_email(l) for l in leads) if a]) if channel == "email" else {}
+    ctx = lead_quality.load_context() if channel == "email" else None
+    emails = {l["id"]: lead_quality.best_email(l, ctx)[0] for l in leads} if ctx else {}
+    quality = check_many([a for a in emails.values() if a]) if channel == "email" else {}
+    reply_score = {}
     for lead in leads:
-        address = recipient_email(lead) if channel == "email" else (lead.get("whatsapp_number") or "")
+        address = emails[lead["id"]] if channel == "email" else (lead.get("whatsapp_number") or "")
+        chance = lead_quality.assess(lead, ctx, email_only=True) if channel == "email" else None
         if address and channel == "email":
             address = quality.get(address, (address, ""))[0]
             if not address:
@@ -357,6 +354,11 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
             # Unrelated businesses (plywood, auto parts, clinics, ...) waste
             # the daily sending limit and hurt sender reputation.
             skipped["not_relevant"] += 1
+        elif chance and chance["stop"] in (*lead_quality.BLOCKED_DESKS, "shopper", "seller"):
+            # A ticket desk, directory, shopper or seller: nobody there buys.
+            skipped["wrong_desk"] += 1
+        elif chance and best_only and chance["grade"] not in lead_quality.BEST_GRADES:
+            skipped["low_quality"] += 1
         elif channel == "email" and address.lower() in bounced:
             skipped["bounced"] += 1
         elif channel == "whatsapp" and lead.get("consent_status") != "OPTED_IN":
@@ -389,6 +391,12 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
         else:
             seen.add(address.lower())
             eligible.append(_recipient(lead, address, channel, follow_up=address.lower() in sent_addresses))
+
+        if chance:
+            reply_score[lead["id"]] = chance["score"]
+
+    if channel == "email":  # best reply chance first, so the daily limit goes to the best leads
+        eligible.sort(key=lambda r: -reply_score.get(r["lead_id"], 0))
 
     status = _provider_status(channel, sender)
     live = _is_live(status["mode"])
@@ -448,8 +456,8 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
     }
 
 
-def preview(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DEFAULT_ACCOUNT):
-    result = plan(raw_filters, skip_already_sent, channel, sender)
+def preview(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DEFAULT_ACCOUNT, best_only=False):
+    result = plan(raw_filters, skip_already_sent, channel, sender, best_only)
     result["sample"] = result.pop("recipients")[:8]
     return result
 
@@ -511,13 +519,13 @@ class CampaignError(Exception):
 
 
 def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=None, channel="email",
-                    sender=emailer.DEFAULT_ACCOUNT):
+                    sender=emailer.DEFAULT_ACCOUNT, best_only=False):
     channel = _channel(channel)
     if active_campaign():
         raise CampaignError("Another campaign is still running", 409)
     if channel == "email" and sender not in (SENDER_ALL, SENDER_EACH):
         sender = emailer.account_key(sender)
-    planned = plan(raw_filters, skip_already_sent, channel, sender)
+    planned = plan(raw_filters, skip_already_sent, channel, sender, best_only)
     if not planned["ready"]:
         raise CampaignError(planned["status_message"], 503)
     if not planned["recipients"]:
@@ -527,6 +535,8 @@ def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=N
             reason = "no matching lead has a WhatsApp number with recorded opt-in"
         else:
             reason = "no matching lead has a usable email"
+            if planned["skipped"]["low_quality"]:
+                reason += " with a good reply chance (turn off \"Best leads only\" to include the rest)"
         raise CampaignError(f"Nothing to send: {reason}", 422)
 
     noun = "emails" if channel == "email" else "WhatsApp messages"

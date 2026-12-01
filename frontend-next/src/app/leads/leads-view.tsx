@@ -52,6 +52,7 @@ const DEFAULTS = {
   audience: "",
   origin: "",
   ingredient: "",
+  quality: "",
   big: "",
   source: "",
   mailbox: "",
@@ -240,6 +241,11 @@ function SourceBadge({ lead }: { lead: Lead }) {
   const usesDhampur = lead.web_signals?.includes("dhampur");
   return (
     <>
+      {(lead.quality_grade === "A" || lead.quality_grade === "B") && (
+        <span title={(lead.quality_reasons ?? []).join(" · ")} className="rounded-md bg-brand px-1.5 py-0.5 text-[10.5px] font-bold text-white dark:text-bg">
+          Reply chance {lead.quality_grade}
+        </span>
+      )}
       {lead.big_buyer && (
         <span title={(lead.size_reasons ?? []).join(" · ")} className="inline-flex items-center gap-0.5 rounded-md bg-hot px-1.5 py-0.5 text-[10.5px] font-bold text-white">
           <Crown size={10} />
@@ -399,11 +405,12 @@ export function LeadsView() {
       big: state.big === "1" ? "true" : "",
       source: state.source,
       mailbox: state.mailbox,
+      quality: state.quality,
       archived: state.removed === "1" ? "true" : "",
       stage: state.stage as Stage | "",
       outcome: state.outcome as Outcome | "",
     }),
-    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.removed],
+    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.quality, state.removed],
   );
 
   const leads = useLeads(filters, page, pageSize, state.sort as SortOrder);
@@ -452,6 +459,7 @@ export function LeadsView() {
   if (state.category) chips.push(["category", humanize(state.category)]);
   if (state.audience) chips.push(["audience", audienceOptions.find((a) => a.name === state.audience)?.label ?? humanize(state.audience)]);
   if (state.origin) chips.push(["origin", "Inbound enquiries"]);
+  if (state.quality) chips.push(["quality", state.quality === "best" ? "Best reply chance (A + B)" : `Reply chance ${state.quality}`]);
   if (state.ingredient) chips.push(["ingredient", "Ingredient users"]);
   if (state.big) chips.push(["big", "Big buyers"]);
   if (state.source) chips.push(["source", SOURCE_LABELS[state.source] ?? state.source]);
@@ -619,6 +627,16 @@ export function LeadsView() {
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold transition hover:border-fg/40 data-[on=true]:border-hot data-[on=true]:bg-hot data-[on=true]:text-white"
             >
               <Inbox size={13} /> Inbound enquiries
+            </button>
+            <button
+              type="button"
+              aria-pressed={state.quality === "best"}
+              data-on={state.quality === "best"}
+              onClick={() => update({ quality: state.quality === "best" ? "" : "best", sort: state.quality === "best" ? state.sort : "reply" })}
+              title="Leads where the message reaches an owner, buyer or somebody who wrote to us (reply chance A or B)"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold transition hover:border-fg/40 data-[on=true]:border-brand data-[on=true]:bg-brand data-[on=true]:text-white"
+            >
+              <Crown size={13} /> Best reply chance
             </button>
             <button
               type="button"

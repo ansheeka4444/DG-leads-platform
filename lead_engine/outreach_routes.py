@@ -259,6 +259,7 @@ class CampaignRequest(BaseModel):
     # (the list is split across the connected mailboxes).
     sender: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5", "all", "each"] = "care"
     skip_already_emailed: bool = True
+    best_only: bool = False  # only leads with a good reply chance (grade A / B)
     created_by: Optional[str] = Field(default=None, max_length=80)
     name: Optional[str] = Field(default=None, max_length=120)
 
@@ -267,7 +268,8 @@ class CampaignRequest(BaseModel):
 def campaign_preview(request: CampaignRequest):
     """Who a bulk email would reach (and who is skipped) for the given filters."""
     try:
-        return campaigns.preview(request.filters, request.skip_already_emailed, request.channel, request.sender)
+        return campaigns.preview(request.filters, request.skip_already_emailed, request.channel, request.sender,
+                                 request.best_only)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -278,7 +280,7 @@ def start_campaign(request: CampaignRequest):
     try:
         return campaigns.create_campaign(
             request.filters, request.skip_already_emailed, request.created_by, request.name, request.channel,
-            request.sender,
+            request.sender, request.best_only,
         )
     except campaigns.CampaignError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc

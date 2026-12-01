@@ -77,7 +77,7 @@ const NAV: NavItem[] = [
     href: "/leads/",
     label: "Leads",
     icon: Users,
-    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox"),
+    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && !q.get("quality") && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox"),
   },
   {
     href: "/leads/?tier=HIGH&sort=fit",
@@ -93,6 +93,12 @@ const NAV: NavItem[] = [
     label: "Inbound enquiries",
     icon: Inbox,
     match: (p, q) => isLeads(p) && q.get("origin") === "inbound",
+  },
+  {
+    href: "/leads/?quality=best&sort=reply",
+    label: "Best reply chance",
+    icon: Flame,
+    match: (p, q) => isLeads(p) && q.get("quality") === "best",
   },
   {
     href: "/leads/?big=1&sort=big",
