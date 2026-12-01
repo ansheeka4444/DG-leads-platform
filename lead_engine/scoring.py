@@ -202,7 +202,7 @@ UNRELATED_KEYWORDS = [
 NON_BUYER_KEYWORDS = [
     "beverages corporation", "bevco", "liquor", "liquors", "wine shop", "wine shops",
     "wines", "english wine", "beer shop", "beer parlour", "toddy shop", "consumerfed",
-    "cyber cafe", "cyber", "cybercafe", "internet cafe", "xerox", "ration shop", "fair price shop",
+    "cyber cafe", "cybercafe", "internet cafe", "ration shop", "fair price shop",
     "foreign liquor", "imfl", "country liquor", "theka",
 ]
 
