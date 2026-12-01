@@ -266,6 +266,15 @@ def best_email(lead, ctx):
     return max(options, key=lambda o: DESK_POINTS[o[1]]) if options else ("", "none")
 
 
+def unverified(lead, address, desk):
+    """A company address whose domain is not the business's own website: these
+    bounced twice as often (18% against 9%)."""
+    domain, site = _domain_of(address), _domain_of(lead.get("website"))
+    if desk in ("enquirer", "decision_maker") or not site or not domain or domain in FREE_MAIL_DOMAINS:
+        return False
+    return not (domain == site or domain.endswith("." + site) or site.endswith("." + domain))
+
+
 def assess(lead, ctx, email_only=False):
     """Score, grade and reasons for one lead dict. ``stop`` = never worth a message."""
     address, desk = best_email(lead, ctx)

@@ -28,7 +28,7 @@ import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import emailer, lead_quality, quickreply, whatsapp
+from . import email_cleanup, emailer, lead_quality, quickreply, whatsapp
 from .email_quality import check_many
 from .audiences import audience_label
 from .message_templates import get_template, resolve_banner
@@ -51,7 +51,7 @@ INT_KEYS = {"min_buyer_fit"}
 
 # Skip reasons per channel, in display order.
 SKIP_KEYS = {
-    "email": ("no_email", "invalid_email", "not_relevant", "wrong_desk", "low_quality", "bounced", "closed", "already_emailed", "duplicate_email",
+    "email": ("no_email", "invalid_email", "not_relevant", "wrong_desk", "low_quality", "unverified", "bounced", "closed", "already_emailed", "duplicate_email",
               "over_daily_limit"),
     "whatsapp": ("no_whatsapp", "not_relevant", "no_consent", "closed", "already_messaged", "duplicate_number",
                  "over_daily_limit"),
@@ -359,6 +359,8 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
             skipped["wrong_desk"] += 1
         elif chance and best_only and chance["grade"] not in lead_quality.BEST_GRADES:
             skipped["low_quality"] += 1
+        elif chance and address.lower() not in history and lead_quality.unverified(lead, address, chance["desk"]):
+            skipped["unverified"] += 1
         elif channel == "email" and address.lower() in bounced:
             skipped["bounced"] += 1
         elif channel == "whatsapp" and lead.get("consent_status") != "OPTED_IN":
@@ -745,6 +747,7 @@ def run_campaign(campaign_id):
                 if (
                     lead is None
                     or stop_lead
+                    or (channel == "email" and email_cleanup.is_blocked(address))  # bounced meanwhile
                     or lead.get("outreach_outcome") in CLOSED_OUTCOMES
                     or lead.get("outreach_status") == "REVERTED" and follow_up
                     or (skip_already and already and not follow_up)

@@ -16,6 +16,7 @@ const SKIP_LABELS: Record<string, string> = {
   bounced: "Email bounced before (address does not exist)",
   invalid_email: "Undeliverable address (dead domain, typo or placeholder)",
   wrong_desk: "Customer care / HR desk, directory, shopper or seller",
+  unverified: "Unverified address (not the business's own domain)",
   low_quality: "Low reply chance (grade C / D)",
   closed: "Not interested / already a customer",
   already_emailed: "Emailed in the last 3 days, or already followed up",

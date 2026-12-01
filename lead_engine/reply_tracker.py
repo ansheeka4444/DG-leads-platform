@@ -27,6 +27,7 @@ from email.header import decode_header, make_header
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 
 from .emailer import ACCOUNTS, DEFAULT_ACCOUNT, email_settings
+from .email_cleanup import clean as clean_emails
 from .lead_quality import email_desk
 from .outreach import CLOSED_OUTCOMES, record_activity
 from .storage import get_connection, init_storage
@@ -308,7 +309,9 @@ def check_replies(days=LOOKBACK_DAYS):
             **counts,
         }
         _state(con, result)
-        return result
+    if counts["bounce"]:
+        clean_emails()  # a bounced address comes off its leads right away
+    return result
 
 
 class AutoCheck:

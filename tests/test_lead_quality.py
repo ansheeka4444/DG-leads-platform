@@ -81,9 +81,9 @@ def db(tmp_path, monkeypatch):
         "owner": add("Agarwal Sweets", "confectionery", "agarwal@gmail.com", 90),
         "care": add("Big Mithai", "confectionery", "customercare@bigmithai.example", 100),
         "hotel": add("Sea Hotel", "hotel", "reservations@seahotel.example", 45),
-        "buyer": add("Cookie Maker", "food_industry", "bipin@gmail.com", 85, source_name="Website",
+        "buyer": add("Cookie Maker", "food_industry", "bipinkumar@gmail.com", 85, source_name="Website",
                      notes="sugar | Website contact form (18 Jul 2026): We are a cookie factory and need 2 tons of sugar"),
-        "shopper": add("Angry Shopper", "inbound_enquiry", "a@gmail.com", 85, source_name="Website",
+        "shopper": add("Angry Shopper", "inbound_enquiry", "angryshopper@gmail.com", 85, source_name="Website",
                        notes="Website contact form (12 Dec 2025): where is my order"),
     }
 

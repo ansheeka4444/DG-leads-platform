@@ -41,6 +41,7 @@ JUNK_DOMAINS = {
     "example.com", "example.in", "domain.com", "email.com", "yourdomain.com", "test.com", "sentry.io",
     "sentry.wixpress.com", "wixpress.com", "godaddy.com", "mysite.com", "website.com", "company.com",
 }
+GMAIL_LOCAL = re.compile(r"^[a-z0-9]{6,30}$")
 FILE_SUFFIX = re.compile(r"\.(png|jpe?g|gif|webp|svg|css|js)$")
 
 
@@ -67,6 +68,8 @@ def junk_reason(address):
         return "a placeholder or website-builder address"
     if JUNK_LOCAL.match(local):
         return "a no-reply / placeholder address"
+    if domain == "gmail.com" and not GMAIL_LOCAL.match(local.split("+")[0].replace(".", "")):
+        return "not a possible Gmail address (only letters, digits and dots, 6-30 long)"
     return ""
 
 
@@ -76,7 +79,9 @@ def _lookup_mx(domain):
     import dns.resolver
 
     try:
-        return bool(dns.resolver.resolve(domain, "MX", lifetime=6))
+        answers = dns.resolver.resolve(domain, "MX", lifetime=6)
+        # A single "." record is the domain saying it accepts no mail.
+        return any(str(a.exchange) != "." for a in answers)
     except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers):
         return False
     except (dns.exception.Timeout, dns.exception.DNSException, OSError):
@@ -124,9 +129,14 @@ def check_many(addresses):
     normalised = {a: normalise(a)[0] for a in addresses}
     domains = {n.rsplit("@", 1)[1] for n in normalised.values() if "@" in n and not junk_reason(n)}
     mx = domains_ok(domains)
+    from .email_cleanup import blocked_addresses
+
+    blocked = blocked_addresses()
     result = {}
     for original, address in normalised.items():
         reason = junk_reason(address)
+        if not reason and (address in blocked or original.lower() in blocked):
+            reason = "removed earlier: it bounced or does not work"
         if not reason and mx.get(address.rsplit("@", 1)[1]) is False:
             reason = "the email domain has no mail server (dead or mistyped domain)"
         result[original] = ("" if reason else address, reason)
