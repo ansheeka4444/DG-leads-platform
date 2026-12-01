@@ -192,6 +192,63 @@ def test_three_mailboxes_split_campaign(tmp_path, monkeypatch):
                         json={"filters": {}, "channel": "email", "sender": "horeca", "skip_already_emailed": False}).json()
         assert [s["account"] for s in p["by_sender"]] == ["horeca"]
 
+        # "each": no split. Every lead from every mailbox; the mailbox that
+        # already emailed a lead above is not repeated (4 leads x 4 - 4 = 12).
+        each = {"filters": {}, "channel": "email", "sender": "each"}
+        p = client.post("/campaigns/preview", json=each).json()
+        assert (p["will_send"], p["will_reach"]) == (12, 4)
+        assert [s["count"] for s in p["by_sender"]] == [3, 3, 3, 3]
+        # A lead that replied gets nothing more from the other mailboxes.
+        from lead_engine import outreach
+        lead_id = p["sample"][0]["lead_id"]
+        outreach.record_activity(lead_id, "RESPONSE", channel="EMAIL", outcome="FOLLOW_UP")
+        assert client.post("/campaigns/preview", json=each).json()["will_send"] == 9
+        assert client.post("/campaigns", json=each).status_code == 202
+        pairs = [(user, to) for user, _, to in sent]
+        assert len(pairs) == 13 and len(set(pairs)) == 13
+        # Everything went out: nothing left, and no immediate follow-up.
+        p = client.post("/campaigns/preview", json=each).json()
+        assert p["will_send"] == 0 and p["skipped"]["already_emailed"] == 4
+
+        # 4 days later: one follow-up per lead, not one per mailbox, and only once.
+        from datetime import datetime, timedelta, timezone
+        with storage.get_connection() as con:
+            con.execute("UPDATE outreach_messages SET created_at = ?",
+                        ((datetime.now(timezone.utc) - timedelta(days=4)).isoformat(),))
+            con.commit()
+        p = client.post("/campaigns/preview", json=each).json()
+        assert p["will_send"] == 3 and p["follow_ups"] == 3
+        assert client.post("/campaigns", json=each).json()["sent"] == 3
+        assert client.post("/campaigns/preview", json=each).json()["will_send"] == 0
+
+        # The daily limit applies to each mailbox.
+        monkeypatch.setenv("EMAIL_DAILY_LIMIT", "2")
+        p = client.post("/campaigns/preview", json={**each, "skip_already_emailed": False}).json()
+        assert all(s["count"] <= 2 for s in p["by_sender"]) and p["skipped"]["over_daily_limit"] > 0
+        monkeypatch.setenv("EMAIL_DAILY_LIMIT", "450")
+
+        # One broken mailbox does not stop the others.
+        real = emailer.Mailer.__enter__
+        monkeypatch.setattr(campaigns, "MAX_CONSECUTIVE_FAILURES", 2)
+
+        def broken(self):
+            if self.account == "care":
+                raise RuntimeError("login refused")
+            return real(self)
+
+        monkeypatch.setattr(emailer.Mailer, "__enter__", broken)
+        before = len(sent)
+        r = client.post("/campaigns", json={**each, "skip_already_emailed": False}).json()
+        assert r["status"] == "COMPLETED" and "login refused" in r["message"] and r["failed"] == 2
+        assert {u for u, _, _ in sent[before:]} == {"horeca@dhampurgreen.com", "horeca2@dhampurgreen.com",
+                                                    "export@dhampurgreen.com"}
+
+        # Single lead: one email from each mailbox, the broken one is reported.
+        before = len(sent)
+        r = client.post(f"/leads/{lead_id}/email", json={"to": "x@shop.in", "subject": "Hello there",
+                        "body": "A message long enough", "sender": "each"})
+        assert r.status_code == 200 and len(sent) - before == 3 and len(r.json()["failed_from"]) == 1
+
 
 
 def test_gmail_closing_the_connection_means_wrong_login(monkeypatch):

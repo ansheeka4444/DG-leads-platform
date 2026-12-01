@@ -324,6 +324,8 @@ export interface CampaignPreview {
   from: string;
   matching: number;
   will_send: number;
+  /** Leads reached (with sender "each" one lead gets several emails) */
+  will_reach?: number;
   /** Second emails to leads that did not reply to the first one */
   follow_ups?: number;
   /** Leads in this list that have any email address */

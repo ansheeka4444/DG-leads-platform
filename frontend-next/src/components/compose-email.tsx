@@ -31,7 +31,8 @@ export function ComposeEmail({ lead, open, onClose }: { lead: Lead; open: boolea
   const status = useOutreachStatus();
   const send = useSendEmail();
   const accounts = useEmailAccounts();
-  const [mailbox, setMailbox] = useState<MailboxKey>("care");
+  const readyBoxes = (accounts.data?.accounts ?? []).filter((a) => a.ready);
+  const [mailbox, setMailbox] = useState<MailboxKey | "each">("care");
 
   const [author, setAuthor] = useState("");
   // The signature name used for the draft only changes on "Reload template",
@@ -81,7 +82,8 @@ export function ComposeEmail({ lead, open, onClose }: { lead: Lead; open: boolea
       { id: lead.id, body: { to: to.trim(), subject, body, audience: activeAudience, created_by: author.trim() || null, sender: mailbox } },
       {
         onSuccess: (result) => {
-          toast(result.status === "SENT" ? `Email sent to ${to} — logged as approached` : "Test email saved (not delivered). Set up SMTP to send real emails.");
+          if (result.failed_from?.length) toast(result.message, "error");
+          else toast(result.status === "SENT" ? `Email sent to ${to} — logged as approached` : "Test email saved (not delivered). Set up SMTP to send real emails.");
           onClose();
         },
         onError: (error) => toast(error.message, "error"),
@@ -137,7 +139,8 @@ export function ComposeEmail({ lead, open, onClose }: { lead: Lead; open: boolea
           <div className="space-y-3 overflow-y-auto p-5">
             <label className="block">
               <span className="mb-1 block text-xs font-bold text-muted">Send from</span>
-              <select className="field" value={mailbox} onChange={(e) => setMailbox(e.target.value as MailboxKey)}>
+              <select className="field" value={mailbox} onChange={(e) => setMailbox(e.target.value as MailboxKey | "each")}>
+                {readyBoxes.length > 1 && <option value="each">Every mailbox · {readyBoxes.length} emails, one from each</option>}
                 {(accounts.data?.accounts ?? [{ account: "care", label: "Care", address: "care@dhampurgreen.com", ready: true }]).map((a) => (
                   <option key={a.account} value={a.account} disabled={!a.ready}>
                     {a.label} · {a.address}

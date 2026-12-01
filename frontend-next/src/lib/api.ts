@@ -347,9 +347,9 @@ export function useSendEmail() {
       body,
     }: {
       id: number;
-      body: { to: string; subject: string; body: string; audience: string; created_by?: string | null; sender?: MailboxKey };
+      body: { to: string; subject: string; body: string; audience: string; created_by?: string | null; sender?: MailboxKey | "each" };
     }) =>
-      postJSON<OutreachResponse & { status: "SENT" | "MOCK"; message: string }>(`/leads/${id}/email`, body),
+      postJSON<OutreachResponse & { status: "SENT" | "MOCK"; message: string; failed_from?: string[] }>(`/leads/${id}/email`, body),
     onSuccess: (data, { id }) => {
       client.setQueryData(["outreach", id], { outreach: data.outreach, activities: data.activities });
       void client.invalidateQueries({ queryKey: ["leads"] });
@@ -519,7 +519,7 @@ export function useCancelCampaign() {
 /* ---------------- Gmail sending account ---------------- */
 
 export type MailboxKey = "care" | "horeca" | "horeca2" | "mailbox4" | "mailbox5";
-export type EmailSender = MailboxKey | "all";
+export type EmailSender = MailboxKey | "all" | "each";
 
 export interface MailboxStatus {
   account: MailboxKey;

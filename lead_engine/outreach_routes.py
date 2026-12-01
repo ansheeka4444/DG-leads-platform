@@ -134,13 +134,33 @@ class EmailRequest(BaseModel):
     body: str = Field(min_length=10, max_length=8000)
     audience: Optional[str] = Field(default=None, max_length=40)
     created_by: Optional[str] = Field(default=None, max_length=80)
-    sender: Optional[Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5"]] = None
+    sender: Optional[Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5", "each"]] = None
+
+
+def _send_from_each(lead_id, request):
+    """The same email from every connected mailbox; one failing does not stop the rest."""
+    result, done, errors = None, [], []
+    for account in campaigns.email_senders(campaigns.SENDER_EACH):
+        address = emailer.email_settings(account)["from_email"]
+        try:
+            result = messaging.send_lead_email(lead_id, **{**request.model_dump(), "sender": account})
+            done.append(address)
+        except ValueError:
+            raise
+        except Exception as exc:
+            errors.append(f"{address}: {exc}")
+    if result is None:
+        raise RuntimeError("; ".join(errors))
+    message = f"Sent from {', '.join(done)}" + (f" · failed from {'; '.join(errors)}" if errors else "")
+    return {**result, "message": message, "sent_from": done, "failed_from": errors}
 
 
 @router.post("/leads/{lead_id}/email")
 def send_email(lead_id: int, request: EmailRequest):
     _lead_or_404(lead_id)
     try:
+        if request.sender == "each":
+            return _send_from_each(lead_id, request)
         return messaging.send_lead_email(lead_id, **request.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -235,8 +255,9 @@ def indiamart_sync():
 class CampaignRequest(BaseModel):
     filters: dict = Field(default_factory=dict)
     channel: Literal["email", "whatsapp"] = "email"
-    # care / horeca / horeca2, or "all" to split across every connected mailbox
-    sender: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5", "all"] = "care"
+    # One mailbox, "each" (every lead from every connected mailbox) or "all"
+    # (the list is split across the connected mailboxes).
+    sender: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5", "all", "each"] = "care"
     skip_already_emailed: bool = True
     created_by: Optional[str] = Field(default=None, max_length=80)
     name: Optional[str] = Field(default=None, max_length=120)

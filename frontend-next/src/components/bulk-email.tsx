@@ -58,8 +58,8 @@ export function BulkEmailDialog({
   const accounts = useEmailAccounts();
   const connectedBoxes = (accounts.data?.accounts ?? []).filter((a) => a.ready);
   const [sender, setSender] = useState<EmailSender | null>(null);
-  // Default: all connected mailboxes when more than one is connected.
-  const activeSender: EmailSender = sender ?? (connectedBoxes.length > 1 ? "all" : "care");
+  // Default: every lead from each connected mailbox (no split) when more than one is connected.
+  const activeSender: EmailSender = sender ?? (connectedBoxes.length > 1 ? "each" : "care");
 
   const preview = useCampaignPreview(filters, skipEmailed, open && campaignId === null, channel, activeSender);
   const start = useStartCampaign();
@@ -90,6 +90,13 @@ export function BulkEmailDialog({
 
   const p = preview.data;
   const live = Boolean(p?.live);
+  const isEach = !isWa && activeSender === "each";
+  const reach = p?.will_reach ?? p?.will_send ?? 0;
+  const skipLabel = (key: string) => {
+    if (isEach && key === "already_emailed") return "Already emailed from every mailbox, or replied";
+    if (isEach && key === "over_daily_limit") return "Emails over today’s sending limit";
+    return SKIP_LABELS[key] ?? key;
+  };
   const skippedTotal = p ? Object.values(p.skipped).reduce((a, b) => a + b, 0) : 0;
 
   const send = () => {
@@ -159,10 +166,10 @@ export function BulkEmailDialog({
               <>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div className="rounded-2xl bg-brand-soft p-4">
-                    <p className="text-xs font-semibold text-brand">{isWa ? "Will receive the message" : "Will receive the email"}</p>
+                    <p className="text-xs font-semibold text-brand">{isWa ? "Will receive the message" : isEach ? "Emails to send" : "Will receive the email"}</p>
                     <strong className="mt-1 block font-display text-3xl font-extrabold">{formatNumber(p.will_send)}</strong>
                     <p className="text-[11px] text-muted">
-                      of {formatNumber(p.matching)} leads in this list
+                      {isEach && `to ${formatNumber(reach)} leads `}of {formatNumber(p.matching)} leads in this list
                       {!isWa && (p.follow_ups ?? 0) > 0 && ` · ${formatNumber(p.follow_ups ?? 0)} are follow-ups (no reply to the first email)`}
                     </p>
                   </div>
@@ -187,7 +194,8 @@ export function BulkEmailDialog({
                     <h3 className="mb-2 text-sm font-bold">Send from</h3>
                     <div className="grid gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Sending mailbox">
                       {[
-                        { key: "all" as EmailSender, label: "All connected", sub: `${connectedBoxes.length} mailbox${connectedBoxes.length === 1 ? "" : "es"}, split evenly`, ok: connectedBoxes.length > 0 },
+                        { key: "each" as EmailSender, label: "From every mailbox", sub: `No split: each lead gets the email from all ${connectedBoxes.length} mailboxes`, ok: connectedBoxes.length > 1 },
+                        { key: "all" as EmailSender, label: "Split", sub: `One email per lead, shared across ${connectedBoxes.length} mailbox${connectedBoxes.length === 1 ? "" : "es"}`, ok: connectedBoxes.length > 0 },
                         ...(accounts.data?.accounts ?? []).map((a) => ({
                           key: a.account as EmailSender,
                           label: a.label,
@@ -201,7 +209,10 @@ export function BulkEmailDialog({
                           role="radio"
                           aria-checked={activeSender === o.key}
                           disabled={!o.ok}
-                          onClick={() => setSender(o.key)}
+                          onClick={() => {
+                            setSender(o.key);
+                            setConfirmed(false);
+                          }}
                           className={cn(
                             "rounded-xl border border-border p-2.5 text-left text-xs transition disabled:opacity-50",
                             activeSender === o.key && "border-brand bg-brand-soft ring-2 ring-brand/30",
@@ -214,9 +225,11 @@ export function BulkEmailDialog({
                     </div>
                     {(p.by_sender ?? []).length > 1 && (
                       <p className="mt-2 text-xs text-muted">
-                        Split:{" "}
-                        {(p.by_sender ?? []).map((b) => `${b.address} ${formatNumber(b.count)}`).join(" · ")}. Each lead gets one email;
-                        follow-ups come from the mailbox that sent the first email.
+                        {isEach ? "Each mailbox sends: " : "Split: "}
+                        {(p.by_sender ?? []).map((b) => `${b.address} ${formatNumber(b.count)}`).join(" · ")}.{" "}
+                        {isEach
+                          ? "A mailbox that already emailed a lead is not repeated. Leads who replied, unsubscribed or bounced get nothing more."
+                          : "Each lead gets one email; follow-ups come from the mailbox that sent the first email."}
                       </p>
                     )}
                   </section>
@@ -274,7 +287,7 @@ export function BulkEmailDialog({
                         .filter(([, n]) => n > 0)
                         .map(([key, n]) => (
                           <li key={key} className="flex justify-between gap-2 rounded-lg bg-surface-2 px-3 py-1.5">
-                            <span className="text-muted">{SKIP_LABELS[key] ?? key}</span>
+                            <span className="text-muted">{skipLabel(key)}</span>
                             <b className="tabular-nums">{formatNumber(n)}</b>
                           </li>
                         ))}
@@ -292,7 +305,7 @@ export function BulkEmailDialog({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={skipEmailed} onChange={(e) => setSkipEmailed(e.target.checked)} className="size-4 accent-[var(--brand)]" />
-                    {isWa ? "Skip leads already messaged on WhatsApp" : "Skip leads that already got an email"}
+                    {isWa ? "Skip leads already messaged on WhatsApp" : isEach ? "Skip mailboxes that already emailed the lead" : "Skip leads that already got an email"}
                   </label>
                   <label className="block">
                     <span className="sr-only">Your name (signature)</span>
@@ -345,7 +358,8 @@ export function BulkEmailDialog({
                   <label className="flex items-start gap-2 rounded-xl border border-border px-3 py-2 text-sm">
                     <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 size-4 accent-[var(--brand)]" />
                     <span>
-                      Yes, send {formatNumber(p.will_send)} {noun} from <b>{p.from}</b> now.
+                      Yes, send {formatNumber(p.will_send)} {noun}
+                      {isEach && ` to ${formatNumber(reach)} leads`} from <b>{p.from}</b> now.
                     </span>
                   </label>
                 )}
@@ -414,7 +428,7 @@ export function BulkEmailDialog({
                 {c.message && <p className="text-sm text-muted">{c.message}</p>}
                 {c.live && c.sent > 0 && (
                   <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand">
-                    {formatNumber(c.sent)} leads moved to Approached — see them in the Portfolio.
+                    {formatNumber(c.sent)} {noun} delivered; those leads are now in Approached — see them in the Portfolio.
                   </p>
                 )}
                 {isCampaignActive(c) && (

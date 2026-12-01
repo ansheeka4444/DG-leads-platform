@@ -44,7 +44,7 @@ function MailboxCard({ box, dailyLimit }: { box: MailboxStatus; dailyLimit: numb
           </h3>
           <p className="truncate text-sm font-semibold">{box.address || "Empty slot"}</p>
           <p className="text-[11px] text-muted">
-            {empty ? "Add any Gmail / Google Workspace address to send more emails per day." : "Used by Email all (one mailbox or split across all)."}
+            {empty ? "Add any Gmail / Google Workspace address to send more emails per day." : "Used by Email all (one mailbox, every mailbox, or split)."}
           </p>
         </div>
         <span

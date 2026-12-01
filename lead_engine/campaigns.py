@@ -125,7 +125,7 @@ def _matching_leads(filters, channel="email"):
 
 
 FOLLOW_UP_AFTER_DAYS = 3   # second email once the first got no reply for this long
-MAX_EMAILS_PER_ADDRESS = 2  # first email + one follow-up, never more
+MAX_EMAILS_PER_ADDRESS = 2  # first email + one follow-up, never more ("each": one per mailbox + one follow-up)
 
 
 def _already_contacted(channel):
@@ -165,12 +165,12 @@ def _bounced_addresses():
     return out
 
 
-def _follow_up_due(history, address, replied):
+def _follow_up_due(history, address, replied, max_emails=MAX_EMAILS_PER_ADDRESS):
     """First email delivered long enough ago, no reply, and only one sent so far."""
     if replied or address not in history:
         return False
     count, last = history[address][:2]
-    if count >= MAX_EMAILS_PER_ADDRESS or not last:
+    if count >= max_emails or not last:
         return False
     try:
         sent = datetime.fromisoformat(last)
@@ -194,7 +194,40 @@ def sent_last_24h(channel="email", sender=None):
         return con.execute(sql, params).fetchone()[0]
 
 
-SENDER_ALL = "all"
+SENDER_ALL = "all"    # split: every lead gets one email, from one of the mailboxes
+SENDER_EACH = "each"  # no split: every lead gets one email from every mailbox
+
+
+def _sent_pairs():
+    """(lead id or address, mailbox) pairs that already had a delivered email."""
+    with get_connection() as con:
+        rows = con.execute(
+            "SELECT DISTINCT lead_id, LOWER(recipient) AS recipient, COALESCE(sender, 'care') AS sender "
+            "FROM outreach_messages WHERE channel = 'EMAIL' AND status = 'SENT'"
+        ).fetchall()
+    pairs = set()
+    for row in rows:
+        pairs.add((row["lead_id"], row["sender"]))
+        if row["recipient"]:
+            pairs.add((row["recipient"], row["sender"]))
+    return pairs
+
+
+def pending_mailboxes(lead_id, address, accounts, pairs):
+    """Mailboxes that have not emailed this lead / address yet."""
+    return [a for a in accounts if (lead_id, a) not in pairs and (address.lower(), a) not in pairs]
+
+
+def assign_each(eligible, accounts, capacity):
+    """Every lead from every pending mailbox, one mailbox after the other, so
+    one inbox never gets the copies back to back on a long list."""
+    chosen, over = [], 0
+    for account in accounts:
+        items = [item for item in eligible if account in item["mailboxes"]]
+        room = capacity.get(account, 0)
+        chosen += [{**item, "sender": account} for item in items[:room]]
+        over += max(0, len(items) - room)
+    return chosen, over
 
 
 def email_senders(sender):
@@ -202,6 +235,11 @@ def email_senders(sender):
     ready = [a["account"] for a in emailer.accounts_status() if a["ready"]]
     if sender == SENDER_ALL:
         return ready or [emailer.DEFAULT_ACCOUNT]
+    if sender == SENDER_EACH:  # the same address in two slots counts once
+        by_address = {}
+        for account in ready:
+            by_address.setdefault(emailer.email_settings(account)["from_email"].lower(), account)
+        return list(by_address.values()) or [emailer.DEFAULT_ACCOUNT]
     chosen = emailer.account_key(sender)
     # Slot 1 disconnected / replaced later: fall back to a connected mailbox.
     if chosen == emailer.DEFAULT_ACCOUNT and chosen not in ready and ready:
@@ -243,13 +281,15 @@ def recipient_email(lead):
 
 
 def _provider_status(channel, sender=emailer.DEFAULT_ACCOUNT):
-    if channel == "email" and sender == SENDER_ALL:
-        accounts = [a for a in emailer.accounts_status() if a["ready"]]
+    if channel == "email" and sender in (SENDER_ALL, SENDER_EACH):
+        use = email_senders(sender)
+        accounts = [a for a in emailer.accounts_status() if a["ready"] and a["account"] in use]
         if not accounts:
             return emailer.email_status(emailer.DEFAULT_ACCOUNT)
+        how = "Split across" if sender == SENDER_ALL else "Every lead from each of"
         st = emailer.email_status(accounts[0]["account"])
         return {**st, "from": ", ".join(a["address"] for a in accounts),
-                "message": f"Split across {len(accounts)} mailboxes: " + ", ".join(a["address"] for a in accounts)}
+                "message": f"{how} {len(accounts)} mailboxes: " + ", ".join(a["address"] for a in accounts)}
     if channel == "whatsapp":
         status = whatsapp.get_provider_status()
         sender = "Dhampur Green WhatsApp (QuickReply)" if status["mode"] == "quickreply" else "WhatsApp Business"
@@ -271,6 +311,18 @@ def _not_a_buyer(lead):
     )
 
 
+def _recipient(lead, address, channel, **extra):
+    return {
+        "lead_id": lead["id"],
+        "address": address,
+        "email": address if channel == "email" else "",
+        "audience": lead["audience"],
+        "business_name": lead.get("business_name") or "",
+        "city": lead.get("city_name") or "",
+        **extra,
+    }
+
+
 def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DEFAULT_ACCOUNT):
     """Who would receive the campaign, who is skipped and why."""
     channel = _channel(channel)
@@ -281,6 +333,9 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
     sent_ids, sent_addresses = _already_contacted(channel) if skip_already_sent else (set(), set())
     history = _address_history(channel) if channel == "email" else {}
     bounced = _bounced_addresses() if channel == "email" else set()
+    each = channel == "email" and sender == SENDER_EACH
+    accounts = email_senders(sender) if channel == "email" else []
+    pairs = _sent_pairs() if each and skip_already_sent else set()
     keys = SKIP_KEYS[channel]
     no_address, already, duplicate = keys[0], keys[-3], keys[-2]
 
@@ -308,6 +363,22 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
             skipped["no_consent"] += 1
         elif lead.get("outreach_outcome") in CLOSED_OUTCOMES:
             skipped["closed"] += 1
+        elif each:
+            contacted = lead["id"] in sent_ids or address.lower() in sent_addresses
+            replied = lead.get("outreach_status") == "REVERTED"
+            mailboxes = pending_mailboxes(lead["id"], address, accounts, pairs)
+            follow_up = not mailboxes and _follow_up_due(
+                history, address.lower(), replied, max_emails=len(accounts) + 1)
+            if follow_up:  # one follow-up only, not one per mailbox
+                first = history[address.lower()][2]
+                mailboxes = [first if first in accounts else accounts[0]]
+            if address.lower() in seen:
+                skipped[duplicate] += 1
+            elif not mailboxes or (replied and contacted):
+                skipped[already] += 1
+            else:
+                seen.add(address.lower())
+                eligible.append(_recipient(lead, address, channel, follow_up=follow_up, mailboxes=mailboxes))
         elif (lead["id"] in sent_ids or address.lower() in sent_addresses) and not (
             channel == "email" and address.lower() not in seen
             and _follow_up_due(history, address.lower(), lead.get("outreach_status") == "REVERTED")
@@ -317,23 +388,17 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
             skipped[duplicate] += 1
         else:
             seen.add(address.lower())
-            eligible.append({
-                "lead_id": lead["id"],
-                "follow_up": address.lower() in sent_addresses,
-                "address": address,
-                "email": address if channel == "email" else "",
-                "audience": lead["audience"],
-                "business_name": lead.get("business_name") or "",
-                "city": lead.get("city_name") or "",
-            })
+            eligible.append(_recipient(lead, address, channel, follow_up=address.lower() in sent_addresses))
 
     status = _provider_status(channel, sender)
     live = _is_live(status["mode"])
     by_sender = []
     if channel == "email":
-        accounts = email_senders(sender)
         capacity = mailbox_capacity(accounts, live)
-        recipients, over = assign_senders(eligible, accounts, capacity, history)
+        if each:
+            recipients, over = assign_each(eligible, accounts, capacity)
+        else:
+            recipients, over = assign_senders(eligible, accounts, capacity, history)
         skipped["over_daily_limit"] = over
         limit = daily_limit(channel) * len(accounts)
         sent_today = sum(sent_last_24h(channel, a) for a in accounts)
@@ -370,6 +435,7 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
         "matching": matching,
         "recipients": recipients,
         "will_send": len(recipients),
+        "will_reach": len({r["lead_id"] for r in recipients}),  # leads; "each" sends several emails per lead
         "follow_ups": sum(1 for r in recipients if r.get("follow_up")),
         "with_email_total": len(leads),
         "skipped": {key: skipped.get(key, 0) for key in keys},
@@ -449,7 +515,7 @@ def create_campaign(raw_filters, skip_already_sent=True, created_by=None, name=N
     channel = _channel(channel)
     if active_campaign():
         raise CampaignError("Another campaign is still running", 409)
-    if channel == "email" and sender != SENDER_ALL:
+    if channel == "email" and sender not in (SENDER_ALL, SENDER_EACH):
         sender = emailer.account_key(sender)
     planned = plan(raw_filters, skip_already_sent, channel, sender)
     if not planned["ready"]:
@@ -621,20 +687,32 @@ def run_campaign(campaign_id):
     recipients = json.loads(row["recipients"] or "[]")
     skip_already = bool(row["skip_already_emailed"])
     created_by = row["created_by"]
+    each = channel == "email" and row["sender"] == SENDER_EACH
     _update(campaign_id, status="RUNNING", started_at=_now())
 
     sent = failed = skipped = consecutive = 0
     stop_reason = None
+    blocked = {}         # "each": mailbox -> why it was given up
+    emailed_now = set()  # addresses emailed earlier in this campaign
+    bounced, round_of = set(), None
     sender = (_EmailSender if channel == "email" else _WhatsAppSender)(created_by)
     try:
         with sender:
             sent_ids, sent_addresses = _already_contacted(channel) if skip_already else (set(), set())
             history = _address_history(channel) if channel == "email" else {}
+            pairs = _sent_pairs() if each and skip_already else set()
+            max_emails = len(email_senders(SENDER_EACH)) + 1 if each else MAX_EMAILS_PER_ADDRESS
             for index, recipient in enumerate(recipients):
                 if _status(campaign_id) == "CANCELLING":
                     stop_reason = "cancelled"
                     break
                 mailbox = recipient.get("sender") if channel == "email" else None
+                if mailbox in blocked:
+                    skipped += 1
+                    _update(campaign_id, skipped=skipped)
+                    continue
+                if each and mailbox != round_of:  # next mailbox: leave out what bounced meanwhile
+                    bounced, round_of, consecutive = _bounced_addresses(), mailbox, 0
                 if sender.live and sent_last_24h(channel, mailbox) >= daily_limit(channel):
                     if channel == "email" and mailbox:
                         skipped += 1  # this mailbox is full today; others may continue
@@ -647,9 +725,16 @@ def run_campaign(campaign_id):
                 lead = get_lead_by_id(recipient["lead_id"])
                 follow_up = bool(recipient.get("follow_up"))
                 already = recipient["lead_id"] in sent_ids or address.lower() in sent_addresses
-                over_cap = history.get(address.lower(), (0, None, None))[0] >= MAX_EMAILS_PER_ADDRESS
+                stop_lead = False
+                if each:
+                    contacted = already or address.lower() in emailed_now
+                    stop_lead = address.lower() in bounced or (
+                        contacted and lead is not None and lead.get("outreach_status") == "REVERTED")
+                    already = not pending_mailboxes(recipient["lead_id"], address, [mailbox], pairs)
+                over_cap = history.get(address.lower(), (0, None, None))[0] >= max_emails
                 if (
                     lead is None
+                    or stop_lead
                     or lead.get("outreach_outcome") in CLOSED_OUTCOMES
                     or lead.get("outreach_status") == "REVERTED" and follow_up
                     or (skip_already and already and not follow_up)
@@ -667,13 +752,16 @@ def run_campaign(campaign_id):
                 except Exception as exc:
                     failed += 1
                     consecutive += 1
-                    if consecutive >= MAX_CONSECUTIVE_FAILURES:
+                    if each and consecutive >= MAX_CONSECUTIVE_FAILURES:
+                        blocked[mailbox] = str(exc)  # the other mailboxes still send
+                    elif consecutive >= MAX_CONSECUTIVE_FAILURES:
                         stop_reason = f"stopped after {consecutive} failures in a row: {exc}"
                         _update(campaign_id, failed=failed)
                         break
                 else:
                     consecutive = 0
                     sent += 1
+                    emailed_now.add(address.lower())
                 _update(campaign_id, sent=sent, failed=failed)
 
                 if sender.live and index < len(recipients) - 1:
@@ -686,6 +774,8 @@ def run_campaign(campaign_id):
     remaining = len(recipients) - sent - failed - skipped
     noun = "delivered" if sender.live else "test messages (not delivered)"
     summary = f"{sent} {noun}, {failed} failed, {skipped} skipped"
+    for account, reason in blocked.items():
+        summary += f" · {emailer.email_settings(account)['from_email']} stopped after repeated failures: {reason}"
     if stop_reason == "cancelled":
         status, summary = "CANCELLED", f"Cancelled · {summary}, {remaining} not sent"
     elif stop_reason == "limit":
@@ -693,7 +783,7 @@ def run_campaign(campaign_id):
     elif stop_reason:
         status, summary = "FAILED", f"{summary} · {stop_reason}"
     else:
-        status = "COMPLETED"
+        status = "FAILED" if blocked and not sent else "COMPLETED"
     _update(campaign_id, status=status, sent=sent, failed=failed, skipped=skipped,
             message=summary[:500], completed_at=_now())
 
