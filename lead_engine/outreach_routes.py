@@ -264,6 +264,27 @@ class CampaignRequest(BaseModel):
     name: Optional[str] = Field(default=None, max_length=120)
 
 
+class PermissionRequest(BaseModel):
+    filters: dict = Field(default_factory=dict)
+    evidence: str = Field(min_length=10, max_length=500)  # where and how they agreed
+    confirmed: bool = False
+    created_by: Optional[str] = Field(default=None, max_length=80)
+
+
+@router.post("/campaigns/whatsapp-permission")
+def record_permission(request: PermissionRequest):
+    """The team confirms that these enquirers / customers agreed to WhatsApp messages."""
+    from .whatsapp_storage import set_lead_consent
+
+    if not request.confirmed or len(request.evidence.strip()) < 10:
+        raise HTTPException(status_code=422, detail="Confirm the permission and write where they gave it")
+    leads = campaigns.permission_candidates(request.filters)
+    who = (request.created_by or "").strip() or "Dashboard"
+    for lead in leads:
+        set_lead_consent(lead["id"], "OPTED_IN", f"Recorded in bulk by {who}", request.evidence.strip())
+    return {"recorded": len(leads)}
+
+
 @router.post("/campaigns/preview")
 def campaign_preview(request: CampaignRequest):
     """Who a bulk email would reach (and who is skipped) for the given filters."""

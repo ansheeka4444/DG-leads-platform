@@ -2,7 +2,7 @@
 
 import { Check, ClipboardCopy, ExternalLink, Image as ImageIcon, Loader2, MapPin, MessageCircle, SkipForward, Share2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { apiUrl, getJSON, toQuery, useDraft, useLogActivity, useOutreachStatus } from "@/lib/api";
+import { apiUrl, getJSON, toQuery, useDraft, useLogActivity, useOutreachStatus, useQuickReplyStatus, useSendWhatsApp } from "@/lib/api";
 import { copyImageToClipboard, copyText } from "@/lib/clipboard";
 import { formatNumber, percent } from "@/lib/format";
 import type { Lead, LeadFilters, Paginated } from "@/lib/types";
@@ -147,6 +147,26 @@ export function OutreachQueue({
     );
   };
 
+  const quickReply = useQuickReplyStatus();
+  const sendNow = useSendWhatsApp();
+  // Automatic templates go to people who opted in or contacted us first.
+  const canTemplate =
+    isWa && quickReply.data?.ready && current?.whatsapp_number && current.consent_status !== "OPTED_OUT" &&
+    (current.consent_status === "OPTED_IN" || ["Website", "IndiaMART", "Inbound", "Phone call"].includes(current.source_name ?? ""));
+  const sendTemplate = () => {
+    if (!current) return;
+    sendNow.mutate(
+      { leadId: current.id, createdBy: author.trim() || undefined },
+      {
+        onSuccess: () => {
+          setSentCount((n) => n + 1);
+          next();
+        },
+        onError: (e) => toast(e.message, "error"),
+      },
+    );
+  };
+
   const finished = queue !== null && index >= total;
 
   return (
@@ -280,6 +300,11 @@ export function OutreachQueue({
               <button type="button" className="btn-ghost" onClick={next}>
                 <SkipForward size={15} /> Skip
               </button>
+              {canTemplate && (
+                <button type="button" className="btn-primary" onClick={sendTemplate} disabled={sendNow.isPending}>
+                  {sendNow.isPending ? <Loader2 size={15} className="animate-spin" /> : <MessageCircle size={15} />} Send by QuickReply · next
+                </button>
+              )}
               <button type="button" className={cn("btn-primary", !opened && "opacity-90")} onClick={markSent} disabled={log.isPending}>
                 {log.isPending ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Sent · next
               </button>

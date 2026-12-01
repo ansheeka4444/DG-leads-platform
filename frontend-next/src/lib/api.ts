@@ -708,6 +708,7 @@ export interface QuickReplyStatus {
   ready: boolean;
   missing: string[];
   template_id: string;
+  templates?: Record<string, string>;
   params: string[];
   message: string;
 }
@@ -722,9 +723,33 @@ export function useQuickReplyStatus() {
 export function useSaveQuickReply() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: Partial<Record<"secret_key" | "template_id" | "template_params" | "media_url" | "button_param", string>>) =>
+    mutationFn: (body: { templates?: Record<string, string> } & Partial<Record<"client_id" | "secret_key" | "template_id" | "template_params" | "media_url" | "button_param", string>>) =>
       postJSON<QuickReplyStatus>("/integrations/quickreply/settings", body),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["quickreply"] }),
+  });
+}
+
+export function useRecordPermission() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { filters: LeadFilters; evidence: string; confirmed: boolean; created_by?: string | null }) =>
+      postJSON<{ recorded: number }>("/campaigns/whatsapp-permission", body),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["campaign-preview"] });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
+export function useVerifyQuickReply() {
+  return useMutation({
+    mutationFn: () => postJSON<{ login: boolean; template: boolean; message: string }>("/integrations/quickreply/verify", {}),
+  });
+}
+
+export function useTestQuickReply() {
+  return useMutation({
+    mutationFn: (phone: string) => postJSON<{ status: string; to: string }>("/integrations/quickreply/test", { phone }),
   });
 }
 

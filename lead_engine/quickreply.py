@@ -37,6 +37,17 @@ class QuickReplyError(RuntimeError):
     pass
 
 
+def audience_templates():
+    """QUICKREPLY_TEMPLATES=bakery=ID;retail=ID -> one template per business type."""
+    pairs = (p.split("=", 1) for p in os.getenv("QUICKREPLY_TEMPLATES", "").split(";") if "=" in p)
+    return {k.strip(): v.strip() for k, v in pairs if k.strip() and v.strip()}
+
+
+def template_for(lead):
+    """The lead's business-type template, else the default one."""
+    return audience_templates().get(lead.get("audience") or "") or config()["template_id"]
+
+
 def config():
     params = os.getenv("QUICKREPLY_TEMPLATE_PARAMS", "{greeting_name}")
     return {
@@ -60,10 +71,59 @@ def status():
         "ready": not missing,
         "missing": missing,
         "template_id": c["template_id"],
+        "templates": audience_templates(),
         "params": c["params"],
         "message": ("QuickReply ready: approved template sends from the Dhampur Green WhatsApp number"
                     if not missing else "QuickReply needs: " + ", ".join(missing)),
     }
+
+
+def _headers(c):
+    return {"client-id": c["client_id"], "secret-key": c["secret_key"], "Content-Type": "application/json"}
+
+
+def _probe(template_id, c):
+    """POST without a recipient or variables: QuickReply checks the login and
+    the template first, and nothing can be sent. -> (HTTP status, reason)."""
+    response = requests.post(SEND_URL, params={"templateId": template_id}, json={}, headers=_headers(c), timeout=TIMEOUT)
+    try:
+        reason = str(response.json().get("error") or response.json().get("reason") or "")
+    except ValueError:
+        reason = response.text[:200]
+    return response.status_code, reason
+
+
+def verify():
+    """Check the login and the template ID with QuickReply without sending."""
+    c = config()
+    result = {"login": False, "template": False, "message": ""}
+    if not (c["client_id"] and c["secret_key"]):
+        return {**result, "message": "Client ID and secret key are needed"}
+    try:
+        code, reason = _probe(c["template_id"] or "login-check-only", c)
+    except requests.RequestException:
+        return {**result, "message": "Could not reach QuickReply, check the internet connection"}
+    if code == 401:
+        return {**result, "message": "QuickReply rejected the client ID / secret key"}
+    if code >= 500 or code == 429:
+        return {**result, "message": f"QuickReply is not answering right now (HTTP {code}), try again"}
+    result["login"] = True
+    if not c["template_id"]:
+        return {**result, "message": "Login works. Paste a template ID to start sending"}
+    if "template not found" in reason.lower():
+        return {**result, "message": "Login works, but QuickReply does not know this template ID. Copy it again: Templates > 3 dots > Copy Template ID"}
+    from .audiences import audience_label
+
+    unknown = []
+    for audience, template in audience_templates().items():
+        try:
+            if "template not found" in _probe(template, c)[1].lower():
+                unknown.append(audience_label(audience, short=True))
+        except requests.RequestException:
+            return {**result, "message": "Could not reach QuickReply, check the internet connection"}
+    if unknown:
+        return {**result, "message": "QuickReply does not know the template ID for: " + ", ".join(unknown)}
+    return {**result, "template": True, "message": "Login and template found: ready to send a test"}
 
 
 def e164(phone):
@@ -103,13 +163,14 @@ def send_template(lead, to, session=None):
     body = build_body(lead, to)
     if not body["to"]:
         raise QuickReplyError("Not a valid WhatsApp number")
-    response = (session or requests).post(
-        SEND_URL,
-        params={"templateId": c["template_id"]},
-        json=body,
-        headers={"client-id": c["client_id"], "secret-key": c["secret_key"], "Content-Type": "application/json"},
-        timeout=TIMEOUT,
-    )
+    try:
+        response = (session or requests).post(
+            SEND_URL, params={"templateId": template_for(lead)}, json=body, headers=_headers(c), timeout=TIMEOUT)
+    except requests.Timeout:
+        # It may have gone out: never retried automatically.
+        raise QuickReplyError("QuickReply did not answer in time. Check the chat in QuickReply before sending again")
+    except requests.RequestException:
+        raise QuickReplyError("Could not reach QuickReply, check the internet connection")
     try:
         data = response.json()
     except ValueError:
@@ -141,6 +202,10 @@ def _message_text(payload):
     return ""
 
 
+_ORDER = {"SENT": 1, "DELIVERED": 2, "READ": 3}
+STOP_RE = re.compile(r"^\s*(stop|unsubscribe|opt[ -]?out|remove me|band karo|mat bhejo|stop promotions?)\b", re.I)
+
+
 def handle_webhook(payload):
     """Delivery events update the message log; customer messages move the
     lead to Replied (or create an inbound lead for unknown numbers)."""
@@ -152,14 +217,29 @@ def handle_webhook(payload):
 
     init_storage()
     event = str(payload.get("event") or "").upper()
-    if event in ("SENT", "DELIVERED", "READ") and payload.get("id"):
+    if event in _ORDER and payload.get("id"):
+        # Events can arrive out of order: never go back from READ to DELIVERED.
+        lower = [s for s, rank in _ORDER.items() if rank < _ORDER[event]] + [event]
         with get_connection() as con:
             cur = con.execute(
-                "UPDATE outreach_messages SET status = ? WHERE provider_id = ? AND channel = 'WHATSAPP'",
-                (event, str(payload["id"])),
+                "UPDATE outreach_messages SET status = ? WHERE provider_id = ? AND channel = 'WHATSAPP' "
+                f"AND status IN ({', '.join('?' for _ in lower)})",
+                (event, str(payload["id"]), *lower),
             )
             con.commit()
         return {"ok": True, "updated": cur.rowcount, "event": event}
+    # Only what the customer wrote is a reply: not our agents, bots or other events.
+    author = str(payload.get("messageBy") or "").upper()
+    if event or (author and author != "USER"):
+        return {"ok": True, "ignored": event or author}
+    if payload.get("id"):  # QuickReply may deliver the same message twice
+        with get_connection() as con:
+            con.execute("CREATE TABLE IF NOT EXISTS quickreply_events (id TEXT PRIMARY KEY, received_at TEXT)")
+            new = con.execute("INSERT OR IGNORE INTO quickreply_events VALUES (?, datetime('now'))",
+                              (str(payload["id"]),)).rowcount
+            con.commit()
+        if not new:
+            return {"ok": True, "ignored": "duplicate"}
 
     phone = payload.get("phone") or payload.get("from") or payload.get("to") or ""
     tail = _tail10(phone)
@@ -184,6 +264,13 @@ def handle_webhook(payload):
                                "name": payload.get("name") or "", "phone": e164(phone),
                                "email": payload.get("email") or "", "message": f"WhatsApp chat: {text}"})
         return {"ok": True, "lead_id": result["lead_id"], "created": result["created"]}
+    if STOP_RE.match(text):
+        from .whatsapp_storage import set_lead_consent
+
+        set_lead_consent(row["id"], "OPTED_OUT", "WhatsApp reply", text)
+        record_activity(row["id"], "RESPONSE", channel="WHATSAPP", outcome="NOT_INTERESTED",
+                        notes=f"Asked to stop on WhatsApp: {text}", created_by="QuickReply")
+        return {"ok": True, "lead_id": row["id"], "opted_out": True}
     if row["status"] != "REVERTED" and row["outcome"] not in ("NOT_INTERESTED", "CONVERTED"):
         record_activity(row["id"], "RESPONSE", channel="WHATSAPP", outcome="FOLLOW_UP",
                         next_follow_up=date.today().isoformat(), notes=note, created_by="QuickReply")

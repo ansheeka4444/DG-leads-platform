@@ -1,3 +1,4 @@
+import re
 from typing import Literal, Optional
 import tempfile
 import os
@@ -522,9 +523,32 @@ def quickreply_status():
     return quickreply.status()
 
 
+@app.post("/integrations/quickreply/verify")
+def verify_quickreply():
+    """Check the saved login and template with QuickReply (sends nothing)."""
+    return quickreply.verify()
+
+
+class QuickReplyTest(BaseModel):
+    phone: str = Field(min_length=10, max_length=20)
+    name: str = Field(default="Dhampur Green team", max_length=80)
+
+
+@app.post("/integrations/quickreply/test")
+def test_quickreply(request: QuickReplyTest):
+    """Send the template to your own number to see how it looks."""
+    lead = {"business_name": request.name, "contact_person": request.name, "city_name": "Delhi", "audience": "other"}
+    try:
+        return quickreply.send_template(lead, request.phone)
+    except quickreply.QuickReplyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 class QuickReplySettings(BaseModel):
+    client_id: Optional[str] = Field(default=None, max_length=100)
     secret_key: Optional[str] = Field(default=None, max_length=200)
     template_id: Optional[str] = Field(default=None, max_length=100)
+    templates: Optional[dict[str, str]] = None  # business type -> template ID
     template_params: Optional[str] = Field(default=None, max_length=300)
     media_url: Optional[str] = Field(default=None, max_length=500)
     button_param: Optional[str] = Field(default=None, max_length=200)
@@ -536,11 +560,18 @@ def save_quickreply_settings(settings: QuickReplySettings):
     from lead_engine.emailer import _write_env
 
     mapping = {
+        "QUICKREPLY_CLIENT_ID": settings.client_id,
         "QUICKREPLY_SECRET_KEY": settings.secret_key, "QUICKREPLY_TEMPLATE_ID": settings.template_id,
         "QUICKREPLY_TEMPLATE_PARAMS": settings.template_params, "QUICKREPLY_MEDIA_URL": settings.media_url,
         "QUICKREPLY_BUTTON_PARAM": settings.button_param,
     }
     values = {k: v.strip() for k, v in mapping.items() if v is not None}
+    if settings.templates is not None:
+        if any(not re.fullmatch(r"[\w-]{0,100}", x) for pair in settings.templates.items() for x in pair):
+            raise HTTPException(status_code=422, detail="A template ID has only letters, digits, - and _")
+        values["QUICKREPLY_TEMPLATES"] = ";".join(f"{k}={v}" for k, v in settings.templates.items() if v)
+    if any("\n" in v or "\r" in v for v in values.values()):
+        raise HTTPException(status_code=422, detail="Values must be on one line")
     if values:
         _write_env(values)
     return quickreply.status()
@@ -560,6 +591,10 @@ def send_whatsapp_to_lead(lead_id: int, request: WhatsAppSendRequest):
     if lead is None:
         raise HTTPException(status_code=404, detail="Lead not found")
     to = request.phone or lead.get("whatsapp_number") or lead.get("contact_phone") or lead.get("phone")
+    if lead.get("consent_status") == "OPTED_OUT":
+        raise HTTPException(status_code=409, detail="This lead asked not to get WhatsApp messages")
+    if campaigns.messaged_recently(lead_id, quickreply.e164(to)):
+        raise HTTPException(status_code=409, detail="This lead already got a WhatsApp template in the last 24 hours")
     try:
         result = quickreply.send_template(lead, to)
     except quickreply.QuickReplyError as exc:

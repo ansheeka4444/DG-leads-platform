@@ -3,7 +3,7 @@
 import { CheckCircle2, Clock3, FlaskConical, Loader2, Mails, MessageCircle, Send, Square, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { type EmailSender, isCampaignActive, useCampaign, useCampaignPreview, useCancelCampaign, useEmailAccounts, useStartCampaign } from "@/lib/api";
+import { type EmailSender, isCampaignActive, useCampaign, useCampaignPreview, useCancelCampaign, useEmailAccounts, useRecordPermission, useStartCampaign } from "@/lib/api";
 import { formatNumber, percent } from "@/lib/format";
 import type { CampaignChannel, LeadFilters } from "@/lib/types";
 import { useToast } from "./toast";
@@ -55,6 +55,9 @@ export function BulkEmailDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const toast = useToast();
   const [skipEmailed, setSkipEmailed] = useState(true);
+  const permission = useRecordPermission();
+  const [evidence, setEvidence] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [bestOnly, setBestOnly] = useState(true);
   const [author, setAuthor] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -83,7 +86,11 @@ export function BulkEmailDialog({
     if (!el) return;
     if (open && !el.open) el.showModal();
     if (!open && el.open) el.close();
-    if (open) setConfirmed(false);
+    if (open) {
+      setConfirmed(false);
+      setAgreed(false);
+      setEvidence("");
+    }
   }, [open]);
 
   const close = () => {
@@ -251,7 +258,7 @@ export function BulkEmailDialog({
                 <section>
                   <div className="mb-2 flex items-center justify-between">
                     <h3 className="text-sm font-bold">
-                      {isWa ? "Each business type gets the approved template with its own banner" : "Each business type gets its own email + banner"}
+                      {isWa ? "Each business type gets its approved QuickReply template" : "Each business type gets its own email + banner"}
                     </h3>
                     <Link href="/templates/" className="text-xs font-semibold text-brand hover:underline">
                       Edit templates
@@ -330,6 +337,51 @@ export function BulkEmailDialog({
                     <input className="field h-9 text-sm" value={author} maxLength={80} onChange={(e) => setAuthor(e.target.value)} placeholder="Your name for the signature" />
                   </label>
                 </div>
+
+                {isWa && !p.ready && (
+                  <p className="rounded-xl bg-warm-soft px-3 py-2 text-sm">
+                    {p.status_message}.{" "}
+                    <Link href="/templates/" className="font-semibold text-brand underline" onClick={close}>
+                      Open the QuickReply settings
+                    </Link>
+                  </p>
+                )}
+
+                {isWa && (p.permission_candidates ?? 0) > 0 && (
+                  <div className="space-y-2 rounded-xl border border-brand/40 p-3 text-sm">
+                    <p>
+                      <b>{formatNumber(p.permission_candidates ?? 0)}</b> people in this list contacted us or are customers, but no WhatsApp
+                      permission is recorded. If they agreed to WhatsApp messages, record it once and they are included here.
+                    </p>
+                    <input
+                      className="field h-9 text-sm"
+                      value={evidence}
+                      maxLength={500}
+                      onChange={(e) => setEvidence(e.target.value)}
+                      placeholder="Where did they agree? e.g. WhatsApp tick box on the website contact form"
+                    />
+                    <label className="flex items-start gap-2 text-xs">
+                      <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-4 accent-[var(--brand)]" />
+                      I confirm these people agreed to receive WhatsApp messages from Dhampur Green.
+                    </label>
+                    <button
+                      type="button"
+                      className="btn-ghost h-9"
+                      disabled={!agreed || evidence.trim().length < 10 || permission.isPending}
+                      onClick={() =>
+                        permission.mutate(
+                          { filters, evidence: evidence.trim(), confirmed: agreed, created_by: author.trim() || null },
+                          {
+                            onSuccess: (r) => toast(`Permission recorded for ${r.recorded} leads`),
+                            onError: (e) => toast(e.message, "error"),
+                          },
+                        )
+                      }
+                    >
+                      Record permission
+                    </button>
+                  </div>
+                )}
 
                 {isWa && (p.skipped.no_consent ?? 0) > 0 && (
                   <div className="rounded-xl border border-border p-3 text-sm">

@@ -112,3 +112,87 @@ def test_webhook_delivery_and_reply(client):
 def test_settings_saved(client):
     st = client.post("/integrations/quickreply/settings", json={"template_id": "tpl-new"}).json()
     assert st["template_id"] == "tpl-new"
+
+
+def test_verify_never_sends(client, monkeypatch):
+    client.fake.reply, client.fake.status = {"error": "Bad Request: params are missing"}, 400
+    r = client.post("/integrations/quickreply/verify").json()
+    assert (r["login"], r["template"]) == (True, True)
+    assert client.fake.calls[-1]["json"] == {}  # no recipient: nothing can go out
+    client.fake.reply = {"error": "Bad Request: Template not found"}
+    r = client.post("/integrations/quickreply/verify").json()
+    assert (r["login"], r["template"]) == (True, False)
+    client.fake.reply, client.fake.status = {"error": "Unauthorized"}, 401
+    assert client.post("/integrations/quickreply/verify").json()["login"] is False
+    client.fake.status = 503
+    assert client.post("/integrations/quickreply/verify").json()["login"] is False
+
+
+def test_test_send_and_network_error(client, monkeypatch):
+    r = client.post("/integrations/quickreply/test", json={"phone": "98765 43210"})
+    assert r.status_code == 200 and r.json()["to"] == "+919876543210"
+
+    def down(*a, **k):
+        raise quickreply.requests.ConnectionError("x")
+
+    monkeypatch.setattr(quickreply.requests, "post", down)
+    assert client.post("/leads/1/whatsapp/send", json={}).status_code == 400
+
+
+def test_double_send_and_read_status_still_counts_as_messaged(client):
+    assert client.post("/leads/1/whatsapp/send", json={}).status_code == 200
+    hook = "/integrations/quickreply/webhook?token=tok"
+    assert client.post(hook, json={"id": "msg-1", "event": "READ"}).json()["updated"] == 1
+    assert client.post(hook, json={"id": "msg-1", "event": "DELIVERED"}).json()["updated"] == 0  # late event
+    assert client.post("/leads/1/whatsapp/send", json={}).status_code == 409
+    assert campaigns.sent_last_24h("whatsapp") == 1
+    assert 1 in campaigns._already_contacted("whatsapp")[0]
+
+
+def test_agent_messages_and_duplicates_are_not_replies(client):
+    hook = "/integrations/quickreply/webhook?token=tok"
+    client.post("/leads/1/whatsapp/send", json={})
+    client.post(hook, json={"id": "a1", "phone": "+919876543210", "messageBy": "AGENT", "payload": {"text": "hi"}})
+    client.post(hook, json={"id": "a2", "phone": "+919876543210", "event": "FAILED"})
+    assert outreach.get_outreach(1)["outreach"]["status"] == "APPROACHED"
+    msg = {"id": "u1", "phone": "+919876543210", "messageBy": "USER", "payload": {"_type": "USER_TEXT", "text": "Rate?"}}
+    client.post(hook, json=msg)
+    assert outreach.get_outreach(1)["outreach"]["status"] == "REVERTED"
+    assert client.post(hook, json=msg).json()["ignored"] == "duplicate"
+
+
+def test_stop_opts_out(client):
+    hook = "/integrations/quickreply/webhook?token=tok"
+    r = client.post(hook, json={"id": "s1", "phone": "+919876543210", "messageBy": "USER", "payload": {"text": "STOP"}})
+    assert r.json()["opted_out"] is True
+    assert outreach.get_outreach(1)["outreach"]["outcome"] == "NOT_INTERESTED"
+    assert client.post("/leads/1/whatsapp/send", json={}).status_code == 409
+
+
+def test_template_per_business_type(client):
+    st = client.post("/integrations/quickreply/settings", json={"templates": {"confectioners": "tpl-sweets", "bakery": ""}}).json()
+    assert st["templates"] == {"confectioners": "tpl-sweets"}
+    client.post("/leads/1/whatsapp/send", json={})
+    assert client.fake.calls[-1]["params"] == {"templateId": "tpl-sweets"}
+    assert client.post("/integrations/quickreply/settings", json={"templates": {"bakery": "a;b=c"}}).status_code == 422
+    quickreply.os.environ.pop("QUICKREPLY_TEMPLATES", None)
+    assert quickreply.template_for({"audience": "confectioners"}) == "tpl-9"
+
+
+def test_bulk_permission_only_for_people_who_contacted_us(client):
+    def add(name, phone, text):
+        return storage.upsert_lead(Lead(business_name=name, city="India", category="wholesale", phone=phone, source_name="Website",
+                                        buyer_fit_score=85, buyer_fit_tier="HIGH", notes=f"Website contact form (1 Nov 2026): {text}"))
+
+    buyer = add("Buyer", "+919000000001", "I want distributorship in Jaipur")
+    add("Shopper", "+919000000002", "where is my order, not received")
+    body = {"filters": {}, "channel": "whatsapp"}
+    p = client.post("/campaigns/preview", json=body).json()
+    assert p["will_send"] == 0 and p["permission_candidates"] == 1  # not the map lead, not the shopper
+    ask = {"filters": {}, "evidence": "Tick box on the contact form", "confirmed": False}
+    assert client.post("/campaigns/whatsapp-permission", json=ask).status_code == 422
+    assert client.post("/campaigns/whatsapp-permission", json={**ask, "confirmed": True}).json() == {"recorded": 1}
+    p = client.post("/campaigns/preview", json=body).json()
+    assert p["will_send"] == 1 and p["permission_candidates"] == 0 and p["sample"][0]["lead_id"] == buyer
+    assert client.post("/campaigns", json=body).status_code == 202
+    assert len(client.fake.calls) == 1

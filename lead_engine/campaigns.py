@@ -134,7 +134,7 @@ def _already_contacted(channel):
     with get_connection() as con:
         rows = con.execute(
             "SELECT DISTINCT lead_id, LOWER(recipient) AS recipient FROM outreach_messages "
-            "WHERE channel = ? AND status = 'SENT'",
+            "WHERE channel = ? AND status IN ('SENT', 'DELIVERED', 'READ')",
             (channel.upper(),),
         ).fetchall()
     return {row["lead_id"] for row in rows}, {row["recipient"] for row in rows if row["recipient"]}
@@ -146,7 +146,7 @@ def _address_history(channel):
         rows = con.execute(
             "SELECT LOWER(recipient) AS recipient, COUNT(*) AS n, MAX(created_at) AS last, "
             "MIN(COALESCE(sender, 'care')) AS sender FROM outreach_messages "
-            "WHERE channel = ? AND status = 'SENT' AND COALESCE(recipient, '') <> '' GROUP BY LOWER(recipient)",
+            "WHERE channel = ? AND status IN ('SENT', 'DELIVERED', 'READ') AND COALESCE(recipient, '') <> '' GROUP BY LOWER(recipient)",
             (channel.upper(),),
         ).fetchall()
     return {r["recipient"]: (r["n"], r["last"], r["sender"]) for r in rows}
@@ -186,13 +186,24 @@ def sent_last_24h(channel="email", sender=None):
     """Delivered in the last 24 h (per mailbox when ``sender`` is given)."""
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     init_storage()
-    sql = "SELECT COUNT(*) FROM outreach_messages WHERE channel = ? AND status = 'SENT' AND created_at >= ?"
+    sql = "SELECT COUNT(*) FROM outreach_messages WHERE channel = ? AND status IN ('SENT', 'DELIVERED', 'READ') AND created_at >= ?"
     params = [channel.upper(), since]
     if sender:
         sql += " AND COALESCE(sender, 'care') = ?"
         params.append(sender)
     with get_connection() as con:
         return con.execute(sql, params).fetchone()[0]
+
+
+def messaged_recently(lead_id, phone, hours=24):
+    """A WhatsApp template already went to this lead or number (double clicks)."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    tail = "".join(ch for ch in str(phone or "") if ch.isdigit())[-10:]
+    with get_connection() as con:
+        return con.execute(
+            "SELECT 1 FROM outreach_messages WHERE channel = 'WHATSAPP' AND status IN ('SENT', 'DELIVERED', 'READ') "
+            "AND created_at >= ? AND (lead_id = ? OR (? <> '' AND substr(recipient, -10) = ?)) LIMIT 1",
+            (since, int(lead_id), tail, tail)).fetchone() is not None
 
 
 SENDER_ALL = "all"    # split: every lead gets one email, from one of the mailboxes
@@ -304,6 +315,26 @@ def _not_a_buyer(lead):
     )
 
 
+def contactable_enquiry(lead):
+    """False for website shoppers / complaints and people selling to us."""
+    if lead.get("source_name") != lead_quality.INBOUND_FORM or "contact form" not in (lead.get("notes") or "").lower():
+        return True
+    return lead_quality.classify_enquiry(lead["notes"]) not in ("shopper", "seller")
+
+
+def permission_candidates(raw_filters):
+    """Leads in the list that contacted us or are our customers and have no
+    WhatsApp permission recorded yet. Businesses found on a map never agreed to
+    anything, so they are not offered."""
+    return [
+        lead for lead in _matching_leads(normalize_filters(raw_filters), "whatsapp")
+        if (lead.get("source_name") in INBOUND_SOURCES or lead.get("source_name") == "Shopify customers list")
+        and lead.get("consent_status") not in ("OPTED_IN", "OPTED_OUT")
+        and lead.get("outreach_outcome") not in CLOSED_OUTCOMES and lead.get("whatsapp_number")
+        and contactable_enquiry(lead)
+    ]
+
+
 def _recipient(lead, address, channel, **extra):
     return {
         "lead_id": lead["id"],
@@ -363,6 +394,8 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
             skipped["unverified"] += 1
         elif channel == "email" and address.lower() in bounced:
             skipped["bounced"] += 1
+        elif channel == "whatsapp" and not contactable_enquiry(lead):
+            skipped["not_relevant"] += 1
         elif channel == "whatsapp" and lead.get("consent_status") != "OPTED_IN":
             skipped["no_consent"] += 1
         elif lead.get("outreach_outcome") in CLOSED_OUTCOMES:
@@ -430,7 +463,7 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
             "audience": key,
             "label": audience_label(key),
             "count": count,
-            "subject": get_template(key)["email_subject"] if channel == "email" else "Approved WhatsApp template + this type's banner",
+            "subject": get_template(key)["email_subject"] if channel == "email" else "Approved WhatsApp template",
         }
         for key, count in counts.most_common()
     ]
@@ -455,6 +488,7 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
         "by_audience": by_audience,
         "sender": sender if channel == "email" else None,
         "by_sender": by_sender,
+        "permission_candidates": len(permission_candidates(raw_filters)) if channel == "whatsapp" else 0,
     }
 
 

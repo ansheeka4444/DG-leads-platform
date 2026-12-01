@@ -330,6 +330,8 @@ export interface CampaignPreview {
   from: string;
   matching: number;
   will_send: number;
+  /** WhatsApp: enquirers / customers without a recorded permission */
+  permission_candidates?: number;
   /** Leads reached (with sender "each" one lead gets several emails) */
   will_reach?: number;
   /** Second emails to leads that did not reply to the first one */
