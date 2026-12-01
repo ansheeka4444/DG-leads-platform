@@ -8,7 +8,10 @@ from lead_engine import discovery_state, emailer, message_templates, storage
 from lead_engine.whatsapp_storage import init_whatsapp_storage
 
 
-ENV_KEYS = ("EMAIL_MODE", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "EMAIL_FROM", "EMAIL_FROM_NAME", "EMAIL_BCC")
+ENV_KEYS = ("EMAIL_MODE", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "EMAIL_FROM", "EMAIL_FROM_NAME", "EMAIL_BCC") + tuple(
+    f"{key}{sfx}" for sfx in ("_HORECA", "_HORECA2", "_MAILBOX4", "_MAILBOX5")
+    for key in ("SMTP_USERNAME", "SMTP_PASSWORD", "EMAIL_FROM", "EMAIL_FROM_NAME")
+)  # includes the extra mailboxes, so real ones from .env never leak into tests
 
 
 class FakeGmail:

@@ -130,9 +130,9 @@ def test_smtp_campaign_moves_leads_to_approached(client, monkeypatch):
     assert len(FakeSMTP.instances[0].sent) == 3
 
     summary = client.get("/portfolio/summary").json()
-    assert summary["stages"]["APPROACHED"] == 3
+    assert summary["stages"]["APPROACHED"] == 4  # + the lead sharing an emailed address (one email reached it)
     approached = client.get("/leads", params={"stage": "APPROACHED", "sort": "name"}).json()["items"]
-    assert [l["business_name"] for l in approached] == ["Agra Bakers", "Bake House", "Delhi Sweets"]
+    assert [l["business_name"] for l in approached] == ["Agra Bakers", "Bake House", "Delhi Sweets", "Elite Hotel"]
     history = client.get(f"/leads/{client.ids['a']}/outreach").json()["activities"]
     assert history[0]["channel"] == "EMAIL" and f"campaign #{campaign['id']}" in history[0]["notes"]
 
