@@ -16,7 +16,9 @@ export function QuickReplyConnect() {
   const [clientId, setClientId] = useState("");
   const [secret, setSecret] = useState("");
   const [template, setTemplate] = useState("");
-  const [params, setParams] = useState("");
+  // null means untouched: keep the saved setting. An explicit empty string
+  // means this approved template has no body variables.
+  const [params, setParams] = useState<string | null>(null);
   const outreach = useOutreachStatus();
   const [templates, setTemplates] = useState<Record<string, string>>({});
   const [media, setMedia] = useState("");
@@ -43,13 +45,14 @@ export function QuickReplyConnect() {
     if (clientId.trim()) body.client_id = clientId.trim();
     if (secret.trim()) body.secret_key = secret.trim();
     if (template.trim()) body.template_id = template.trim();
-    if (params.trim()) body.template_params = params.trim();
+    if (params !== null) body.template_params = params.trim();
     if (media.trim()) body.media_url = media.trim();
     save.mutate(body, {
       onSuccess: (r) => {
         setSecret("");
         setClientId("");
         setTemplate("");
+        setParams(null);
         setTemplates({});
         verify.mutate(undefined, {
           onSuccess: (v) => toast(v.message, v.login && (v.template || !r.template_id) ? "success" : "error"),
@@ -104,8 +107,8 @@ export function QuickReplyConnect() {
         </label>
         <label className="block">
           <span className="mb-1 block text-xs font-bold text-muted">Template variables, in order</span>
-          <input className="field" placeholder={(s?.params ?? []).join(",") || "{greeting_name}"} value={params} onChange={(e) => setParams(e.target.value)} />
-          <span className="mt-1 block text-[11px] text-muted">One per {"{{1}}, {{2}}"}… in the template, e.g. {"{greeting_name},{city}"}</span>
+          <input className="field" placeholder={(s?.params ?? []).join(",") || "No variables"} value={params ?? (s?.params ?? []).join(",")} onChange={(e) => setParams(e.target.value)} />
+          <span className="mt-1 block text-[11px] text-muted">One per {"{{1}}, {{2}}"} in the template; leave empty if the template has no body variables.</span>
         </label>
         <label className="block">
           <span className="mb-1 block text-xs font-bold text-muted">Image URL (only for image templates)</span>

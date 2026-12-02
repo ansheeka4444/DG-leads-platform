@@ -145,7 +145,10 @@ def build_body(lead, to):
     values = lead_values(lead)
     body = {
         "to": e164(to),
-        "params": [fill(p, values) for p in c["params"]] or [values["greeting_name"]],
+        # Some approved templates have no body variables. An empty configured
+        # list must stay empty; silently injecting a greeting makes QuickReply
+        # reject those sends with "There are extra params".
+        "params": [fill(p, values) for p in c["params"]],
         "name": (lead.get("contact_person") or lead.get("business_name") or "")[:100],
     }
     email = lead.get("contact_email") or lead.get("email")
