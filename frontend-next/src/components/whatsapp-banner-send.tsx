@@ -15,27 +15,15 @@ import { cn } from "./ui";
  * -> Ctrl+V into the caption -> Enter. Where the browser can hand files to the
  * WhatsApp app (phones, Chrome / Edge on Windows), one Share click does both.
  */
-/**
- * Open the chat straight in the WhatsApp desktop / phone app (whatsapp://),
- * skipping the wa.me web page. If no app takes over (not installed), fall
- * back to WhatsApp Web's chat directly.
+/** Open WhatsApp Web directly while the browser still has the click gesture.
+ * Delayed window.open calls and custom whatsapp:// links are commonly blocked
+ * by browsers, especially after an async clipboard operation.
  */
 export function openWhatsAppChat(number: string, text?: string) {
   const query = `phone=${number}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
-  let left = false;
-  const onLeave = () => {
-    left = true;
-  };
-  window.addEventListener("blur", onLeave, { once: true });
-  document.addEventListener("visibilitychange", onLeave, { once: true });
-  const link = document.createElement("a");
-  link.href = `whatsapp://send?${query}`;
-  link.click();
-  window.setTimeout(() => {
-    window.removeEventListener("blur", onLeave);
-    document.removeEventListener("visibilitychange", onLeave);
-    if (!left && document.hasFocus()) window.open(`https://web.whatsapp.com/send?${query}`, "_blank", "noopener");
-  }, 2500);
+  const tab = window.open(`https://web.whatsapp.com/send?${query}`, "_blank");
+  if (tab) tab.opener = null;
+  return Boolean(tab);
 }
 
 export function WhatsAppBannerSend({
@@ -60,11 +48,15 @@ export function WhatsAppBannerSend({
 
   const openWithBanner = async () => {
     if (!number) return toast("This lead has no WhatsApp-capable mobile number", "error");
+    // Open synchronously, before awaiting clipboard access, so popup blockers
+    // recognize this as a direct result of the user's click.
+    const chatOpened = openWhatsAppChat(number);
+    if (!chatOpened) return toast("WhatsApp Web was blocked by the browser. Allow pop-ups for this dashboard and try again.", "error");
     const copied = banner ? await copyImageToClipboard(banner) : false;
     if (!copied) {
-      // Clipboard blocked: fall back to the typed message, banner attached by hand.
-      openWhatsAppChat(number, text);
-      toast("Copying images is blocked in this browser: the chat opened with the message, attach the banner manually", "error");
+      // WhatsApp Web is already open; keep the manual attachment/caption path.
+      await copyText(text);
+      toast("WhatsApp Web opened. Attach the banner manually, then paste the copied message as its caption.", "error");
       onOpened();
       return;
     }
