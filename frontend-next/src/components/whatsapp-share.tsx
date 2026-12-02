@@ -1,8 +1,8 @@
 "use client";
 
-import { ClipboardCopy, MessageCircle, X } from "lucide-react";
+import { Check, ClipboardCopy, Loader2, MessageCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { apiUrl, useDraft, useOutreachStatus, useQuickReplyStatus, useSendWhatsApp } from "@/lib/api";
+import { apiUrl, useDraft, useLogActivity, useOutreachStatus, useQuickReplyStatus, useSendWhatsApp } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import type { Lead } from "@/lib/types";
 import { useToast } from "./toast";
@@ -37,13 +37,46 @@ export function WhatsAppShare({
   const status = useOutreachStatus();
   const quickReply = useQuickReplyStatus();
   const sendNow = useSendWhatsApp();
+  const logActivity = useLogActivity();
   const [audience, setAudience] = useState<string | null>(null);
   const [sender, setSender] = useState("");
   const [text, setText] = useState("");
+  const [chatOpened, setChatOpened] = useState(false);
+
+  const noteChatOpened = () => {
+    setChatOpened(true);
+    onOpened();
+  };
+
+  const markWhatsAppSent = () => {
+    logActivity.mutate(
+      {
+        id: lead.id,
+        body: {
+          activity_type: "APPROACH",
+          channel: "WHATSAPP",
+          notes: "WhatsApp message sent from the lead drawer",
+          created_by: sender.trim() || null,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast("WhatsApp sent and lead marked Approached", "success");
+          setChatOpened(false);
+          onClose();
+        },
+        onError: (error) => toast(error.message, "error"),
+      },
+    );
+  };
 
   useEffect(() => {
     setSender(readAuthor());
   }, []);
+
+  useEffect(() => {
+    setChatOpened(false);
+  }, [lead.id, open]);
 
   const draft = useDraft(open ? lead.id : null, audience, sender);
   useEffect(() => {
@@ -72,7 +105,7 @@ export function WhatsAppShare({
       {
         onSuccess: (r) => {
           toast(`WhatsApp sent to ${r.to} from the Dhampur Green number`);
-          onOpened();
+          noteChatOpened();
           onClose();
         },
         onError: (e) => toast(e.message, "error"),
@@ -126,9 +159,15 @@ export function WhatsAppShare({
         </label>
         <SenderHint company={status.data?.company} />
         {draft.data && (
-          <WhatsAppBannerSend number={number} banner={banner} text={text} onOpened={onOpened} />
+          <WhatsAppBannerSend number={number} banner={banner} text={text} onOpened={noteChatOpened} />
         )}
-        <p className="text-xs text-muted">After sending, the approach is logged in the Outreach panel (WhatsApp is pre-selected).</p>
+        {chatOpened && (
+          <button type="button" className="btn-primary w-full justify-center" onClick={markWhatsAppSent} disabled={logActivity.isPending}>
+            {logActivity.isPending ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+            I sent it — mark Approached
+          </button>
+        )}
+        <p className="text-xs text-muted">After sending in WhatsApp, confirm below to log this lead as Approached.</p>
       </div>
 
       <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
