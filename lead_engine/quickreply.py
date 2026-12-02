@@ -63,15 +63,17 @@ def config():
 
 def status():
     c = config()
-    missing = [label for key, label in (("client_id", "client ID"), ("secret_key", "secret key"),
-                                        ("template_id", "template ID")) if not c[key]]
+    templates = audience_templates()
+    missing = [label for key, label in (("client_id", "client ID"), ("secret_key", "secret key")) if not c[key]]
+    if not c["template_id"] and not templates:
+        missing.append("template ID or audience template mapping")
     return {
         "provider": "quickreply",
         "configured": bool(c["client_id"]),
         "ready": not missing,
         "missing": missing,
         "template_id": c["template_id"],
-        "templates": audience_templates(),
+        "templates": templates,
         "params": c["params"],
         "message": ("QuickReply ready: approved template sends from the Dhampur Green WhatsApp number"
                     if not missing else "QuickReply needs: " + ", ".join(missing)),
@@ -99,8 +101,10 @@ def verify():
     result = {"login": False, "template": False, "message": ""}
     if not (c["client_id"] and c["secret_key"]):
         return {**result, "message": "Client ID and secret key are needed"}
+    mapped_templates = audience_templates()
+    template_ids = list(dict.fromkeys(([c["template_id"]] if c["template_id"] else []) + list(mapped_templates.values())))
     try:
-        code, reason = _probe(c["template_id"] or "login-check-only", c)
+        code, reason = _probe(template_ids[0] if template_ids else "login-check-only", c)
     except requests.RequestException:
         return {**result, "message": "Could not reach QuickReply, check the internet connection"}
     if code == 401:
@@ -108,14 +112,14 @@ def verify():
     if code >= 500 or code == 429:
         return {**result, "message": f"QuickReply is not answering right now (HTTP {code}), try again"}
     result["login"] = True
-    if not c["template_id"]:
-        return {**result, "message": "Login works. Paste a template ID to start sending"}
+    if not template_ids:
+        return {**result, "message": "Login works. Add a default template ID or audience template mapping to start sending"}
     if "template not found" in reason.lower():
         return {**result, "message": "Login works, but QuickReply does not know this template ID. Copy it again: Templates > 3 dots > Copy Template ID"}
     from .audiences import audience_label
 
     unknown = []
-    for audience, template in audience_templates().items():
+    for audience, template in mapped_templates.items():
         try:
             if "template not found" in _probe(template, c)[1].lower():
                 unknown.append(audience_label(audience, short=True))
@@ -123,7 +127,7 @@ def verify():
             return {**result, "message": "Could not reach QuickReply, check the internet connection"}
     if unknown:
         return {**result, "message": "QuickReply does not know the template ID for: " + ", ".join(unknown)}
-    return {**result, "template": True, "message": "Login and template found: ready to send a test"}
+    return {**result, "template": True, "message": f"Login and {len(template_ids)} template(s) found: ready to send a test"}
 
 
 def e164(phone):
