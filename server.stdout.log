@@ -5875,3 +5875,17 @@ INFO:     127.0.0.1:57579 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
 INFO:     127.0.0.1:57579 - "GET /health HTTP/1.1" 200 OK
 INFO:     127.0.0.1:50626 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
 INFO:     127.0.0.1:50626 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54699 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54533 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53085 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53085 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53679 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53679 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55503 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55503 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61379 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61379 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55083 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55083 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64117 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64117 - "GET /health HTTP/1.1" 200 OK
