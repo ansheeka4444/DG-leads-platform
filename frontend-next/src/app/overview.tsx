@@ -140,7 +140,7 @@ function HotSpotlight({ onOpen }: { onOpen: (id: number) => void }) {
           </h2>
           <p className="text-xs text-muted">Best buyers to contact today</p>
         </div>
-        <Link href="/leads/?tier=HIGH&contact=1&sort=fit" className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
+        <Link href="/leads/?tier=HIGH&contact=1" className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
           View all <ArrowRight size={13} />
         </Link>
       </div>
@@ -191,7 +191,7 @@ export function Overview() {
         description="Your Dhampur Green buyer pipeline across India."
         actions={
           <>
-            <Link href="/leads/?tier=HIGH&sort=fit" className="btn-ghost">
+            <Link href="/leads/?tier=HIGH" className="btn-ghost">
               <Flame size={15} className="text-hot" /> Hot leads
             </Link>
             <Link href="/discovery/" className="btn-primary">

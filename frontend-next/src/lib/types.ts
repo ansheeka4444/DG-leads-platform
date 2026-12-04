@@ -1,6 +1,6 @@
 export type Segment = "B2B" | "B2C";
 export type Tier = "HIGH" | "MEDIUM" | "LOW";
-export type SortOrder = "fit" | "priority" | "reply" | "big" | "reach" | "followup" | "contacted" | "score" | "recent" | "name";
+export type SortOrder = "persona" | "fit" | "priority" | "reply" | "big" | "reach" | "followup" | "contacted" | "score" | "recent" | "name";
 export type Stage = "TO_APPROACH" | "APPROACHED" | "REVERTED";
 export type Outcome = "INTERESTED" | "FOLLOW_UP" | "NOT_INTERESTED" | "CONVERTED";
 export type Channel = "CALL" | "EMAIL" | "WHATSAPP" | "SOCIAL" | "VISIT" | "MEETING" | "OTHER";

@@ -950,6 +950,18 @@ SORT_ORDERS = {
 }
 
 
+def _persona_rank_sql():
+    """Kit priority as SQL: Start here 0, Later 1, Caution 2, no persona 3."""
+    from .personas import PERSONAS, PRIORITY_ORDER
+
+    cases = " ".join(f"WHEN '{key}' THEN {PRIORITY_ORDER.get(meta['priority'], 3)}" for key, meta in PERSONAS.items())
+    return f"CASE l.persona {cases} ELSE 3 END"
+
+
+# Start-here personas first (the kit's launch audiences), hottest first within each group.
+SORT_ORDERS["persona"] = f"{_persona_rank_sql()} ASC, " + SORT_ORDERS["fit"]
+
+
 def get_leads(limit=100, offset=0, city=None, category=None, min_score=None, sort="score", **filters):
     """Return paginated leads with optional filters.
 

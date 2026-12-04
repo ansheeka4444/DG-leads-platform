@@ -108,7 +108,7 @@ def test_inbox_keeps_only_real_replies():
 def test_all_mail_folder_found_in_any_language():
     class Box:
         def list(self):
-            return "OK", [b'(\HasNoChildren) "/" "INBOX"', b'(\All \HasNoChildren) "/" "[Gmail]/Alle Nachrichten"']
+            return "OK", [rb'(\HasNoChildren) "/" "INBOX"', rb'(\All \HasNoChildren) "/" "[Gmail]/Alle Nachrichten"']
 
     assert inbox_tidy._all_mail(Box()) == "[Gmail]/Alle Nachrichten"
 
@@ -120,3 +120,11 @@ def test_business_type_templates_follow_the_kit_too():
         text = " ".join(template.values())
         assert not BANNED.search(text), (key, BANNED.search(text).group(0))
         assert not re.search(r"\b(wholesome|health-conscious|pure sugar)\b", text, re.I), key
+
+
+def test_start_here_personas_sort_first(db):
+    storage.upsert_lead(Lead(business_name="Kumar Kirana Store", city="Agra, Uttar Pradesh, India",
+                             category="convenience", email="kumar@gmail.com"))
+    update_all()
+    names = [r["business_name"] for r in storage.get_leads(sort="persona")]
+    assert names == ["Sharma Bakers", "Kumar Kirana Store"]  # Home Baker (Start here) before Everyday Household (Caution)

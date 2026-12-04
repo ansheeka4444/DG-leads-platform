@@ -80,7 +80,7 @@ const NAV: NavItem[] = [
     match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && !q.get("quality") && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox"),
   },
   {
-    href: "/leads/?tier=HIGH&sort=fit",
+    href: "/leads/?tier=HIGH",
     label: "Hot leads",
     icon: Flame,
     match: (p, q) => isLeads(p) && q.get("tier") === "HIGH" && !q.get("segment"),

@@ -102,7 +102,7 @@ export default function PeoplePage() {
                     </td>
                     <td className="px-4 py-2.5">{p.title}</td>
                     <td className="px-4 py-2.5">
-                      <Link href={`/leads/?lead=${p.lead_id}&source=rocketreach&show=all`} className="font-semibold hover:text-brand hover:underline">
+                      <Link href={`/leads/?lead=${p.lead_id}&source=rocketreach&stage=all&show=all`} className="font-semibold hover:text-brand hover:underline">
                         {p.business_name}
                       </Link>
                       {(p.branch_count ?? 1) > 1 && <span className="ml-1 text-xs text-muted">· {p.branch_count} branches</span>}

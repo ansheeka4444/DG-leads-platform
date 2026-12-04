@@ -26,9 +26,9 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { downloadFile, toQuery, useEmailAccounts, useFacets, useLeads, useLogActivity } from "@/lib/api";
+import { apiUrl, downloadFile, toQuery, useEmailAccounts, useFacets, useLeads, useLogActivity } from "@/lib/api";
 import { formatDay, formatNumber, humanize, OUTCOME_META, percent, relativeTime, SEGMENT_META, STAGE_META, todayISO } from "@/lib/format";
-import type { Lead, LeadFilters, Outcome, Segment, SortOrder, Stage, Tier } from "@/lib/types";
+import type { Lead, LeadFacets, LeadFilters, Outcome, Segment, SortOrder, Stage, Tier } from "@/lib/types";
 import { useDebouncedCallback, useUrlState } from "@/lib/use-url-state";
 import { CityCombobox } from "@/components/city-combobox";
 import { AddLeadDialog } from "@/components/add-lead";
@@ -60,9 +60,9 @@ const DEFAULTS = {
   mailbox: "",
   removed: "",
   act: "",
-  stage: "",
+  stage: "TO_APPROACH", // approached leads stay hidden until asked for ("all")
   outcome: "",
-  sort: "fit",
+  sort: "persona",
   page: "1",
   size: "25",
   lead: "",
@@ -249,20 +249,8 @@ function RowActions({ lead, onOpen }: { lead: Lead; onOpen: (id: number, action?
 
 function SourceBadge({ lead }: { lead: Lead }) {
   const usesDhampur = lead.web_signals?.includes("dhampur");
-  const persona = lead.persona ? PERSONA_LABELS[lead.persona] : undefined;
   return (
     <>
-      {persona && (
-        <span
-          title={`Communication Kit persona #${persona.num} (${persona.priority}): email + banner are this persona's pitch`}
-          className={cn(
-            "rounded-md px-1.5 py-0.5 text-[10.5px] font-bold",
-            persona.priority === "Start here" ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted",
-          )}
-        >
-          {persona.num}. {persona.label}
-        </span>
-      )}
       {(lead.quality_grade === "A" || lead.quality_grade === "B") && (
         <span title={(lead.quality_reasons ?? []).join(" · ")} className="rounded-md bg-brand px-1.5 py-0.5 text-[10.5px] font-bold text-white dark:text-bg">
           Reply chance {lead.quality_grade}
@@ -290,6 +278,82 @@ function SourceBadge({ lead }: { lead: Lead }) {
   );
 }
 
+/* ---------------- personas ---------------- */
+
+function PersonaTabs({
+  value,
+  personas,
+  onChange,
+}: {
+  value: string;
+  personas?: LeadFacets["personas"];
+  onChange: (persona: string) => void;
+}) {
+  if (!personas?.length) return null;
+  const rank = { "Start here": 0, Later: 1, Caution: 2 } as Record<string, number>;
+  const sorted = [...personas].sort((a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) || b.total - a.total);
+  const all = personas.reduce((n, p) => n + p.total, 0);
+  const startHere = personas.filter((p) => p.priority === "Start here").reduce((n, p) => n + p.total, 0);
+  const tab = (key: string, label: string, total: number, tone: string, title?: string) => {
+    const active = value === key;
+    return (
+      <button
+        key={key || "all"}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        title={title}
+        onClick={() => onChange(active && key ? "" : key)}
+        className={cn(
+          "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition",
+          active ? "border-brand bg-brand text-white dark:text-bg" : cn("border-border hover:border-brand hover:text-brand", tone),
+        )}
+      >
+        {label}
+        <span className={cn("text-[10px]", active ? "opacity-80" : "text-muted")}>{formatNumber(total)}</span>
+      </button>
+    );
+  };
+  return (
+    <div role="tablist" aria-label="Personas" className="mt-4 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+      {tab("", "All personas", all, "")}
+      {tab("start_here", "★ Start here", startHere, "border-brand/50 text-brand", "The kit's six launch personas")}
+      {sorted.map((p) =>
+        tab(
+          p.name,
+          `${p.priority === "Start here" ? "★ " : ""}${p.label}`,
+          p.total,
+          p.priority === "Caution" ? "text-muted" : "",
+          PERSONA_LABELS[p.name]?.headline,
+        ),
+      )}
+    </div>
+  );
+}
+
+function PersonaCell({ persona }: { persona?: string | null }) {
+  const meta = persona ? PERSONA_LABELS[persona] : undefined;
+  if (!persona || !meta) return <span className="text-xs text-muted">—</span>;
+  return (
+    <div className="flex max-w-[240px] items-center gap-2.5">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={apiUrl(`/outreach/banner/${persona}`)}
+        alt={meta.label}
+        loading="lazy"
+        className="h-11 w-16 shrink-0 rounded-md border border-border object-cover"
+      />
+      <div className="min-w-0">
+        <div className="flex items-center gap-1 text-xs font-bold">
+          {meta.label}
+          {meta.priority === "Start here" && <span title="Start-here persona" className="text-brand">★</span>}
+        </div>
+        <div className="line-clamp-2 text-[11px] leading-snug text-muted italic">“{meta.headline}”</div>
+      </div>
+    </div>
+  );
+}
+
 function LeadsTable({ leads, loading, onOpen }: { leads: Lead[]; loading: boolean; onOpen: (id: number, action?: LeadAction) => void }) {
   if (loading && leads.length === 0) {
     return (
@@ -305,10 +369,11 @@ function LeadsTable({ leads, loading, onOpen }: { leads: Lead[]; loading: boolea
     <>
       {/* Desktop table */}
       <div className="hidden max-h-[68vh] overflow-auto md:block">
-        <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1240px] border-collapse text-left text-sm">
           <thead className="sticky top-0 z-10 bg-surface-2 text-[11px] font-bold tracking-wider text-muted uppercase">
             <tr>
               <th className="px-4 py-3">Business</th>
+              <th className="px-4 py-3">Persona</th>
               <th className="px-4 py-3">Location</th>
               <th className="px-4 py-3">Buyer fit</th>
               <th className="px-4 py-3">Reach &amp; contact</th>
@@ -339,6 +404,9 @@ function LeadsTable({ leads, loading, onOpen }: { leads: Lead[]; loading: boolea
                     <SourceBadge lead={lead} />
                     {lead.audience_label}
                   </div>
+                </td>
+                <td className="px-4 py-3">
+                  <PersonaCell persona={lead.persona} />
                 </td>
                 <td className="px-4 py-3">
                   <div className="font-medium">{lead.city_name || "—"}</div>
@@ -379,6 +447,7 @@ function LeadsTable({ leads, loading, onOpen }: { leads: Lead[]; loading: boolea
                 </div>
                 <ChevronRight size={18} className="mt-1 shrink-0 text-muted" />
               </div>
+              <PersonaCell persona={lead.persona} />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-xs text-muted">
                   <MapPin size={12} /> {[lead.city_name, lead.state_name].filter(Boolean).join(", ")}
@@ -430,10 +499,17 @@ export function LeadsView() {
       quality: state.quality,
       persona: state.persona,
       archived: state.removed === "1" ? "true" : "",
-      stage: state.stage as Stage | "",
+      stage: (state.stage === "all" ? "" : state.stage) as Stage | "",
       outcome: state.outcome as Outcome | "",
     }),
     [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.quality, state.persona, state.removed],
+  );
+
+  // "To approach" is only the page's default view. An email campaign still
+  // reaches leads another mailbox approached (each mailbox works individually).
+  const emailFilters: LeadFilters = useMemo(
+    () => (state.stage === DEFAULTS.stage ? { ...filters, stage: "" } : filters),
+    [filters, state.stage],
   );
 
   const leads = useLeads(filters, page, pageSize, state.sort as SortOrder);
@@ -491,7 +567,7 @@ export function LeadsView() {
   if (state.mailbox) chips.push(["mailbox", `Emailed from ${mailboxOptions.find((m) => m.account === state.mailbox)?.address ?? state.mailbox}`]);
   if (state.removed) chips.push(["removed", "Removed leads"]);
   if (state.contact) chips.push(["contact", "Has phone/email"]);
-  if (state.stage) chips.push(["stage", STAGE_META[state.stage as Stage]?.label ?? state.stage]);
+  if (state.stage !== DEFAULTS.stage) chips.push(["stage", state.stage === "all" ? "All stages" : STAGE_META[state.stage as Stage]?.label ?? state.stage]);
   if (state.outcome) chips.push(["outcome", OUTCOME_META[state.outcome as Outcome]?.label ?? state.outcome]);
   if (state.q) chips.push(["q", `“${state.q}”`]);
 
@@ -543,6 +619,7 @@ export function LeadsView() {
       />
 
       <SegmentTabs value={state.segment} stats={facets.data?.segments} onChange={(segment) => update({ segment, category: "" })} />
+      <PersonaTabs value={state.persona} personas={facets.data?.personas} onChange={(persona) => update({ persona })} />
 
       <section className="card mt-5">
         <div className="space-y-4 border-b border-border p-4 sm:p-5">
@@ -617,6 +694,7 @@ export function LeadsView() {
             </select>
 
             <select aria-label="Sort" className="field" value={state.sort} onChange={(e) => update({ sort: e.target.value })}>
+              <option value="persona">Sort: Start-here personas first</option>
               <option value="priority">Sort: Best first (fit, size, reach)</option>
               <option value="reply">Sort: Best reply chance</option>
               <option value="fit">Sort: Hottest</option>
@@ -718,12 +796,21 @@ export function LeadsView() {
                 type="button"
                 data-on={state.stage === stage}
                 aria-pressed={state.stage === stage}
-                onClick={() => update({ stage: state.stage === stage ? "" : stage, outcome: "" })}
+                onClick={() => update({ stage: state.stage === stage ? "all" : stage, outcome: "" })}
                 className="inline-flex h-8 items-center rounded-full border border-border px-3 text-xs font-semibold transition hover:border-fg/40 data-[on=true]:border-b2b data-[on=true]:bg-b2b data-[on=true]:text-white"
               >
                 {STAGE_META[stage].label}
               </button>
             ))}
+            <button
+              type="button"
+              data-on={state.stage === "all"}
+              aria-pressed={state.stage === "all"}
+              onClick={() => update({ stage: "all", outcome: "" })}
+              className="inline-flex h-8 items-center rounded-full border border-border px-3 text-xs font-semibold transition hover:border-fg/40 data-[on=true]:border-b2b data-[on=true]:bg-b2b data-[on=true]:text-white"
+            >
+              All stages
+            </button>
             {state.stage === "REVERTED" && (
               <select
                 aria-label="Response outcome"
@@ -890,7 +977,7 @@ export function LeadsView() {
       <BulkEmailDialog
         open={bulkOpen}
         onClose={() => setBulkOpen(false)}
-        filters={filters}
+        filters={emailFilters}
         scopeLabel={`${formatNumber(total)} ${scope}${chips.length ? ` · ${chips.map(([, label]) => label).join(" · ")}` : ""}`}
       />
     </>

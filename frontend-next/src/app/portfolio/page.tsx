@@ -206,7 +206,7 @@ export default function PortfolioPage() {
           <span className="font-semibold text-muted">Emails sent per mailbox:</span>
           {(data?.emails_by_mailbox ?? []).map((m) => (
             <span key={m.mailbox} className="rounded-full border border-border px-2.5 py-1">
-              <a href={`/app/leads/?mailbox=${m.mailbox}&show=all&sort=contacted`} className="hover:text-brand">
+              <a href={`/app/leads/?mailbox=${m.mailbox}&stage=all&show=all&sort=contacted`} className="hover:text-brand">
                 <b>{m.address}</b> {formatNumber(m.leads ?? m.total)} leads · {formatNumber(m.total)} emails ·{" "}
                 {formatNumber(m.last_24h)} in the last 24 h
               </a>
