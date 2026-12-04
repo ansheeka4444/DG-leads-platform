@@ -118,7 +118,7 @@ def test_mock_campaign_uses_each_business_type_template(client):
     assert subjects == [
         "Better sugar for better bakes | Dhampur Green",
         "Better sugar for better bakes | Dhampur Green",
-        "Pure, sulphur-free sugar for your mithai | Dhampur Green",
+        "Sugar and gur you can rely on for your mithai | Dhampur Green",
     ]
     # Test mode never moves leads to Approached.
     assert client.get("/portfolio/summary").json()["stages"]["APPROACHED"] == 0

@@ -66,12 +66,12 @@ Dhampur Green · Call / WhatsApp {company_phone} · {company_phone_2} · {compan
 
 DEFAULT_TEMPLATES = {
     "chefs_horeca": {
-        "email_subject": "Natural sweeteners for your kitchen | Dhampur Green",
+        "email_subject": "Sugar, brown sugar and jaggery for your kitchen | Dhampur Green",
         "email_body": """Dear {greeting_name},
 
 Greetings from Dhampur Green!
 
-Great food starts with great ingredients. For kitchens like yours at {business_name}, we supply natural sweeteners — sulphur-free sugar, brown sugar and jaggery — that dissolve cleanly and taste consistent, from desserts and beverages to traditional Indian recipes.
+Great food starts with great ingredients. For kitchens like yours at {business_name}, we supply sugar, brown sugar and unrefined jaggery that dissolve cleanly and taste consistent, from desserts and beverages to traditional Indian recipes.
 
 What we offer chefs, restaurants and hotels:
 - Bulk kitchen packs at trade pricing
@@ -81,7 +81,7 @@ What we offer chefs, restaurants and hotels:
 We would be glad to send samples for your chefs to try. Simply reply to this email or call us on {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply natural sulphur-free sugar, brown sugar and jaggery to restaurants and hotels — bulk kitchen packs, consistent quality and trade pricing. May we send samples for your chefs to try? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply sugar, brown sugar and unrefined jaggery to restaurants and hotels — bulk kitchen packs, consistent quality and trade pricing. May we send samples for your chefs to try? Call or WhatsApp {company_phone}",
     },
     "bakery": {
         "email_subject": "Better sugar for better bakes | Dhampur Green",
@@ -89,7 +89,7 @@ We would be glad to send samples for your chefs to try. Simply reply to this ema
 
 Greetings from Dhampur Green!
 
-Every great bake depends on the sugar that goes into it. We supply bakeries like {business_name} with free-flowing sulphur-free sugar for cakes, cookies and breads, brown sugar for richer colour and flavour, and jaggery for wholesome recipes.
+Every great bake depends on the sugar that goes into it. We supply bakeries like {business_name} with free-flowing sugar for cakes, cookies and breads, brown sugar for richer colour, and jaggery powder for deep caramel notes.
 
 Why bakers choose Dhampur Green:
 - Consistent granulation for even texture and browning
@@ -99,25 +99,25 @@ Why bakers choose Dhampur Green:
 Can we send you samples for a trial bake? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply bakeries with free-flowing sulphur-free sugar, brown sugar and jaggery — consistent results in every bake, bulk packs and trade pricing. May we send samples for a trial bake? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply bakeries with free-flowing sugar, brown sugar and jaggery powder — consistent results in every bake, bulk packs and trade pricing. May we send samples for a trial bake? Call or WhatsApp {company_phone}",
     },
     "confectioners": {
-        "email_subject": "Pure, sulphur-free sugar for your mithai | Dhampur Green",
+        "email_subject": "Sugar and gur you can rely on for your mithai | Dhampur Green",
         "email_body": """Dear {greeting_name},
 
 Greetings from Dhampur Green!
 
-The taste of great mithai begins with pure sugar. We supply sweet shops and confectioners like {business_name} with sulphur-free sugar and traditional jaggery that give clean sweetness and consistent results in every batch — from barfi and laddoo to chikki and halwa.
+Great mithai starts with sugar and gur you can rely on. We supply sweet shops and confectioners like {business_name} with sugar and traditional jaggery that give consistent results in every batch — from barfi and laddoo to chikki and halwa.
 
 For confectioners we offer:
-- Sulphur-free sugar of consistent quality
+- Sugar and jaggery of consistent quality
 - Bulk packing for daily production
 - Festive-season supply planning so you never run short
 
 We would love to send samples to your karigars. Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply sweet shops with pure sulphur-free sugar and traditional jaggery for mithai — consistent quality, bulk packing and festive-season supply. May we send you samples? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply sweet shops with sugar and traditional jaggery for mithai — consistent quality, bulk packing and festive-season supply. May we send you samples? Call or WhatsApp {company_phone}",
     },
     "caterers": {
         "email_subject": "Reliable bulk sweeteners for every event | Dhampur Green",
@@ -125,7 +125,7 @@ We would love to send samples to your karigars. Reply to this email or call {com
 
 Greetings from Dhampur Green!
 
-Weddings, parties and corporate events need ingredients you can count on. We supply caterers like {business_name} with natural sweeteners — sulphur-free sugar, brown sugar and jaggery — for sweets, desserts and beverages.
+Weddings, parties and corporate events need ingredients you can count on. We supply caterers like {business_name} with sugar, brown sugar and jaggery for sweets, desserts and beverages.
 
 For caterers we offer:
 - Bulk supply ready for peak wedding seasons
@@ -135,15 +135,15 @@ For caterers we offer:
 Shall we share our trade price list? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply caterers with natural sulphur-free sugar, brown sugar and jaggery in bulk — reliable for every event and peak season. Shall we share our trade price list? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply caterers with sugar, brown sugar and jaggery in bulk — reliable for every event and peak season. Shall we share our trade price list? Call or WhatsApp {company_phone}",
     },
     "dairy_beverages": {
-        "email_subject": "Natural sweeteners for your beverages and desserts | Dhampur Green",
+        "email_subject": "Sugar and jaggery for your beverages and desserts | Dhampur Green",
         "email_body": """Dear {greeting_name},
 
 Greetings from Dhampur Green!
 
-From ice-cream and kulfi to shakes, lassi, juices and tea, the right sweetener makes all the difference. We supply {business_name} and businesses like yours with natural sulphur-free sugar and brown sugar that dissolve quickly and taste clean.
+From ice-cream and kulfi to shakes, lassi, juices and tea, the right sweetener makes all the difference. We supply {business_name} and businesses like yours with sugar, brown sugar and jaggery powder that dissolve quickly and taste consistent.
 
 What you can expect:
 - Quick-dissolving, consistent sugar for drinks and desserts
@@ -153,7 +153,7 @@ What you can expect:
 Can we send you samples? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply natural sulphur-free sugar and brown sugar for ice-cream, shakes, juices and tea — quick-dissolving, consistent and in bulk. May we send samples? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We supply sugar, brown sugar and jaggery powder for ice-cream, shakes, juices and tea — quick-dissolving, consistent and in bulk. May we send samples? Call or WhatsApp {company_phone}",
     },
     "manufacturers": {
         "email_subject": "Consistent sugar supply for your production | Dhampur Green",
@@ -161,7 +161,7 @@ Can we send you samples? Reply to this email or call {company_phone}.
 
 Greetings from Dhampur Green!
 
-With a heritage in sugar since 1933, we offer food and beverage manufacturers like {business_name} a dependable supply of sulphur-free sugar, brown sugar and jaggery in production quantities.
+With a heritage in sugar since 1933, we offer food and beverage manufacturers like {business_name} a dependable supply of sugar, brown sugar and jaggery in production quantities.
 
 What we offer manufacturers:
 - Consistent quality, lot after lot
@@ -171,7 +171,7 @@ What we offer manufacturers:
 Could we share our specifications and a quotation? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green (sugar heritage since 1933). We supply manufacturers with sulphur-free sugar, brown sugar and jaggery in production volumes with scheduled deliveries. Could we share specifications and a quote? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green (sugar heritage since 1933). We supply manufacturers with sugar, brown sugar and jaggery in production volumes with scheduled deliveries. Could we share specifications and a quote? Call or WhatsApp {company_phone}",
     },
     "wholesale": {
         "email_subject": "Distribution partnership with Dhampur Green",
@@ -179,27 +179,27 @@ Could we share our specifications and a quotation? Reply to this email or call {
 
 Greetings from Dhampur Green!
 
-We are expanding the distribution of Dhampur Green natural sweeteners in {city} and would love to explore a partnership with {business_name}.
+We are expanding the distribution of Dhampur Green jaggery, sugar and brown sugar in {city} and would love to explore a partnership with {business_name}.
 
 Why partner with us:
 - A trusted name with a heritage since 1933
-- Natural, sulphur-free sugar, brown sugar and jaggery that customers ask for
+- Jaggery, desi khand, brown sugar and sugar in pack sizes that move
 - Attractive margins and reliable supply
 
 Can we set up a short call to discuss? Reply to this email or call {company_phone}.
 
 """ + _SIGN_OFF,
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We are expanding distribution of our natural sulphur-free sugar, brown sugar and jaggery in {city} and would love to partner with {business_name}. Can we set up a short call? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. We are expanding distribution of our jaggery, sugar and brown sugar in {city} and would love to partner with {business_name}. Can we set up a short call? Call or WhatsApp {company_phone}",
     },
     "retail": {
-        "email_subject": "Stock Dhampur Green natural sweeteners in your store",
+        "email_subject": "Stock Dhampur Green jaggery and sweeteners in your store",
         "email_body": """Dear Team {business_name},
 
 Greetings from Dhampur Green!
 
-Today's consumers are increasingly looking for natural, wholesome alternatives for their everyday needs. We believe Dhampur Green can be a valuable addition to {business_name}'s carefully curated range of organic and natural products.
+More shoppers are cooking with jaggery and less-refined sweeteners every day. We believe Dhampur Green can be a valuable addition to {business_name}'s range.
 
-With our consumer packs of sulphur-free sugar, brown sugar and jaggery, we aim to bring quality, choice and trusted natural sweetness to your customers.
+With consumer packs of jaggery powder, jaggery cubes, desi khand, brown sugar and sugar, we bring quality and choice to your customers.
 
 Why consider Dhampur Green?
 - A trusted legacy brand with a heritage dating back to 1933.
@@ -220,7 +220,7 @@ Call / WhatsApp: {company_phone} | {company_phone_2}
 Email: {company_email}
 
 Together, We Grow.""",
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. Our natural sulphur-free sugar, brown sugar and jaggery packs are in demand with health-conscious shoppers — good margins and reliable supply for {business_name}. Shall we share our retail price list? Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. Our jaggery, desi khand, brown sugar and sugar packs suit everyday shoppers — good margins and reliable supply for {business_name}. Shall we share our retail price list? Call or WhatsApp {company_phone}",
     },
     "other": {
         "email_subject": "Together, We Grow | Introducing Dhampur Green",
@@ -241,7 +241,7 @@ Growing Goodness. Creating Impact. Together.
 Regards,
 {sender_name}
 {company_email}""",
-        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. From supporting farmers to empowering women, we grow together with our partners. We would love to introduce our natural sweeteners to {business_name}. Call or WhatsApp {company_phone}",
+        "whatsapp_body": "Namaste {greeting_name}! Greetings from Dhampur Green. From supporting farmers to empowering women, we grow together with our partners. We would love to introduce our jaggery and sweeteners to {business_name}. Call or WhatsApp {company_phone}",
     },
 }
 

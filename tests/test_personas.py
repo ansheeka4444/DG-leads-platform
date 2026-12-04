@@ -111,3 +111,12 @@ def test_all_mail_folder_found_in_any_language():
             return "OK", [b'(\HasNoChildren) "/" "INBOX"', b'(\All \HasNoChildren) "/" "[Gmail]/Alle Nachrichten"']
 
     assert inbox_tidy._all_mail(Box()) == "[Gmail]/Alle Nachrichten"
+
+
+def test_business_type_templates_follow_the_kit_too():
+    from lead_engine.message_templates import DEFAULT_TEMPLATES
+
+    for key, template in DEFAULT_TEMPLATES.items():
+        text = " ".join(template.values())
+        assert not BANNED.search(text), (key, BANNED.search(text).group(0))
+        assert not re.search(r"\b(wholesome|health-conscious|pure sugar)\b", text, re.I), key
