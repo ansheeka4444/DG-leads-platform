@@ -336,6 +336,12 @@ class AutoCheck:
                 except Exception:
                     pass  # never kill the thread
                 try:
+                    from .sent_mail import sync as sent_sync  # emails sent straight from Gmail
+
+                    sent_sync()
+                except Exception:
+                    pass
+                try:
                     from .inbox_leads import sync  # website contact-form enquiries
 
                     sync(days=3)
