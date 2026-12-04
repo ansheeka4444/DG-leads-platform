@@ -250,9 +250,24 @@ FIELDS = ("email_subject", "email_body", "whatsapp_body")
 
 # ------------------------------------------------------------- templates
 
+def is_template_key(key):
+    """A business-type audience or one of the kit's consumer personas."""
+    from .personas import PERSONAS
+
+    return key in AUDIENCES or key in PERSONAS
+
+
+def _defaults(key):
+    from .personas import PERSONAS
+
+    if key in PERSONAS:
+        return {f: PERSONAS[key][f] for f in FIELDS}
+    return DEFAULT_TEMPLATES[key]
+
+
 def get_template(audience):
-    key = audience if audience in AUDIENCES else DEFAULT_AUDIENCE
-    template = dict(DEFAULT_TEMPLATES[key])
+    key = audience if is_template_key(audience) else DEFAULT_AUDIENCE
+    template = dict(_defaults(key))
     init_storage()
     with get_connection() as con:
         row = con.execute("SELECT * FROM message_templates WHERE audience = ?", (key,)).fetchone()
@@ -267,17 +282,31 @@ def get_template(audience):
         "customised": customised,
         "updated_at": row["updated_at"] if row else None,
         "has_custom_banner": banner_file(key) is not None,
+        "kind": "audience" if key in AUDIENCES else "persona",
+        **_persona_meta(key),
     }
 
 
+def _persona_meta(key):
+    from .personas import PERSONAS
+
+    meta = PERSONAS.get(key)
+    if not meta:
+        return {}
+    return {"persona": {k: meta[k] for k in ("num", "cluster", "priority", "who", "reach", "headline",
+                                             "key_message", "hero_products", "signature", "watch_outs")}}
+
+
 def list_templates():
-    return [get_template(key) for key in AUDIENCES]
+    from .personas import PERSONAS
+
+    return [get_template(key) for key in PERSONAS] + [get_template(key) for key in AUDIENCES]
 
 
 def save_template(audience, **fields):
-    if audience not in AUDIENCES:
+    if not is_template_key(audience):
         raise ValueError(f"Unknown audience: {audience}")
-    values = {f: str(fields.get(f) or "").strip() or DEFAULT_TEMPLATES[audience][f] for f in FIELDS}
+    values = {f: str(fields.get(f) or "").strip() or _defaults(audience)[f] for f in FIELDS}
     now = datetime.now(timezone.utc).isoformat()
     init_storage()
     with get_connection() as con:
@@ -314,15 +343,20 @@ def banner_file(audience):
 
 
 def resolve_banner(audience):
-    """Audience banner -> uploaded default banner -> bundled default banner."""
-    return banner_file(audience) or banner_file("default") or DEFAULT_BANNER
+    """Uploaded banner -> the persona's kit image -> uploaded default -> bundled default."""
+    from .personas import PERSONAS
+
+    persona_image = PERSONAS[audience]["image"] if audience in PERSONAS else None
+    if persona_image is not None and not persona_image.exists():
+        persona_image = None
+    return banner_file(audience) or persona_image or banner_file("default") or DEFAULT_BANNER
 
 
 def save_banner(audience, data):
     """Validate, resize (max 1200px wide) and store an uploaded banner as JPEG."""
     from PIL import Image, UnidentifiedImageError
 
-    if audience != "default" and audience not in AUDIENCES:
+    if audience != "default" and not is_template_key(audience):
         raise ValueError(f"Unknown audience: {audience}")
     if not data or len(data) > BANNER_MAX_UPLOAD:
         raise ValueError("Banner must be an image up to 8 MB")
@@ -409,14 +443,14 @@ def render_email_html(body_text, banner_src, title="Dhampur Green"):
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6f4;padding:24px 12px;">
 <tr><td align="center">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1c2922;">
-<tr><td><img src="{html.escape(banner_src)}" width="600" alt="Dhampur Green - Together, We Grow" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
+<tr><td><img src="{html.escape(banner_src)}" width="600" alt="Dhampur Green - Unrefined since 1933" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
 <tr><td style="padding:28px 32px 12px;font-size:15px;line-height:1.6;">{_blocks(body_text)}</td></tr>
 <tr><td align="center" style="padding:4px 32px 24px;">
 <a href="{chat}" style="display:inline-block;background:#25d366;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 22px;border-radius:24px;">Chat with us on WhatsApp &middot; {html.escape(company["company_phone"])}</a>
 <div style="font-size:12px;color:#5d6b62;margin-top:8px;">Reply on WhatsApp for free samples and the trade price list</div>
 </td></tr>
 <tr><td style="background:#176b45;color:#ffffff;padding:16px 32px;font-size:13px;line-height:1.6;">
-<strong>Dhampur Green</strong> &middot; Natural &middot; Sustainable &middot; Better Living &middot; Since 1933<br>
+<strong>Dhampur Green</strong> &middot; Jaggery &amp; natural sweeteners &middot; Unrefined since 1933<br>
 {html.escape(company["company_email"])} &middot; {html.escape(phones)}
 </td></tr>
 </table>

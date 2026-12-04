@@ -132,6 +132,11 @@ def classify_audience(category, business_name=""):
 
 
 def audience_label(key, short=False):
+    if key not in AUDIENCES:  # a persona template key (lead_engine/personas.py)
+        from .personas import PERSONAS
+
+        if key in PERSONAS:
+            return PERSONAS[key]["label"]
     meta = AUDIENCES.get(key) or AUDIENCES[DEFAULT_AUDIENCE]
     return meta["short" if short else "label"]
 

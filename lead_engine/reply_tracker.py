@@ -357,6 +357,9 @@ class AutoCheck:
                     from .lead_quality import update_all  # new leads and contacts get a reply chance
 
                     update_all()
+                    from .personas import update_all as file_personas  # and a persona
+
+                    file_personas()
                 except Exception:
                     pass
             self._stop.wait(check_minutes() * 60)

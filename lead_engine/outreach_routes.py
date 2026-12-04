@@ -19,7 +19,9 @@ router = APIRouter(tags=["outreach"])
 
 
 def _audience_or_404(audience, allow_default=False):
-    if audience in AUDIENCES or (allow_default and audience == "default"):
+    from .message_templates import is_template_key
+
+    if is_template_key(audience) or (allow_default and audience == "default"):
         return audience
     raise HTTPException(status_code=404, detail="Unknown business type")
 

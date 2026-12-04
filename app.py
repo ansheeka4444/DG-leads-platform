@@ -63,6 +63,12 @@ async def lifespan(_app):
         lead_quality.update_all()  # reply chance of every lead (writes only changes)
     except Exception:
         pass  # grades stay as they were
+    try:
+        from lead_engine import personas
+
+        personas.update_all()  # consumer persona of every lead (writes only changes)
+    except Exception:
+        pass
     _reply_check.start()  # checks the outreach mailbox when Gmail is connected
     global _email_auto
     from lead_engine.auto_email import AutoContinue
@@ -175,6 +181,9 @@ def lead_filters(
         default=None, description="Leads emailed from this sending mailbox"),
     quality: Optional[Literal["best", "A", "B", "C", "D"]] = Query(
         default=None, description="Reply chance grade; best = A + B"),
+    persona: Optional[str] = Query(
+        default=None, pattern=r"^[a-z_]{3,40}$",
+        description="Consumer persona (Communication Kit), or start_here = the six Start-here personas"),
 ):
     """Optional segment / location / search filters shared by lead endpoints."""
     filters = {
@@ -196,8 +205,17 @@ def lead_filters(
         "archived": archived,
         "mailbox": mailbox,
         "quality": quality,
+        "persona": persona,
     }
     return {key: value for key, value in filters.items() if value is not None}
+
+
+@app.get("/personas")
+def personas_list():
+    """The 17 consumer personas of the Communication Kit, with their pitch building blocks."""
+    from lead_engine.personas import persona_list
+
+    return {"items": persona_list()}
 
 
 @app.get("/health")

@@ -2,21 +2,23 @@
 Per-lead outreach drafts and email sending (banner + category template).
 """
 
-from datetime import datetime, timezone
-
+import os
 import re
+from datetime import datetime, timezone
 
 from . import emailer, lead_quality
 from .audiences import AUDIENCES, audience_label
 from .message_templates import (
     fill,
     get_template,
+    is_template_key,
     lead_values,
     plain_text_footer,
     render_email_html,
     resolve_banner,
 )
 from .outreach import record_activity
+from .personas import persona_for, persona_label
 from .storage import get_connection, get_lead_by_id, init_storage
 
 
@@ -47,11 +49,20 @@ def personalise_enquiry(lead, subject, body):
     return f"Your enquiry to Dhampur Green ({when})", f"{greeting}\n\n{opening}{rest}"
 
 
+def template_key_for(lead, audience=None):
+    """Chosen template, else the lead's consumer persona (Communication Kit),
+    else its business type (OUTREACH_PERSONAS=0 switches personas off)."""
+    if is_template_key(audience):
+        return audience
+    if os.getenv("OUTREACH_PERSONAS", "1").strip() != "0":
+        return persona_for(lead)
+    return lead.get("audience")
+
+
 def draft_for_lead(lead, audience=None, sender_name=None):
-    """Template for the lead's business type, filled with its details."""
-    key = audience if audience in AUDIENCES else lead.get("audience")
-    template = get_template(key)
-    values = lead_values({**lead, "audience": template["audience"]}, sender_name)
+    """Template for the lead's persona (or business type), filled with its details."""
+    template = get_template(template_key_for(lead, audience))
+    values = lead_values(lead, sender_name)
     email_to = lead_quality.best_email(lead, lead_quality.load_context())[0]
     subject, email_body = personalise_enquiry(
         lead, fill(template["email_subject"], values), fill(template["email_body"], values))
@@ -65,6 +76,8 @@ def draft_for_lead(lead, audience=None, sender_name=None):
         "whatsapp_body": fill(template["whatsapp_body"], values),
         "whatsapp_number": lead.get("whatsapp_number") or "",
         "banner_url": banner_url(template["audience"]),
+        "persona": persona_for(lead),
+        "persona_label": persona_label(persona_for(lead)),
     }
 
 
@@ -159,7 +172,7 @@ def send_lead_email(lead_id, to, subject, body, audience=None, created_by=None, 
     if not sendable:
         raise ValueError(f"Not sent: {to} looks undeliverable ({reason}). Find another email for this lead.")
     to = sendable  # typo-fixed (e.g. gamil.com -> gmail.com)
-    key = audience if audience in AUDIENCES else lead["audience"]
+    key = template_key_for(lead, audience)
     message = build_lead_email(to, subject, body, key)
 
     sender = emailer.account_key(sender)

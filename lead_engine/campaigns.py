@@ -44,7 +44,7 @@ MAX_CONSECUTIVE_FAILURES = 5
 FILTER_KEYS = {
     "segment", "state", "city_name", "category", "search", "min_buyer_fit", "tier",
     "has_contact", "stage", "outcome", "reachable", "audience", "origin", "ingredient_user", "big", "source", "mailbox",
-    "quality",
+    "quality", "persona",
 }
 BOOL_KEYS = {"reachable", "has_contact", "ingredient_user", "big"}
 INT_KEYS = {"min_buyer_fit"}
@@ -345,11 +345,14 @@ def permission_candidates(raw_filters):
 
 
 def _recipient(lead, address, channel, **extra):
+    from .messaging import template_key_for
+
     return {
         "lead_id": lead["id"],
         "address": address,
         "email": address if channel == "email" else "",
-        "audience": lead["audience"],
+        # Email: the persona template + banner the lead will get.
+        "audience": template_key_for(lead) if channel == "email" else lead["audience"],
         "business_name": lead.get("business_name") or "",
         "city": lead.get("city_name") or "",
         **extra,

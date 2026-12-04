@@ -259,6 +259,8 @@ def init_storage():
             "quality_score": "INTEGER",
             "quality_grade": "TEXT",
             "quality_reasons": "TEXT DEFAULT '[]'",
+            # Consumer persona the business serves, see lead_engine/personas.py.
+            "persona": "TEXT",
         }
 
         for column, definition in buyer_fit_migrations.items():
@@ -701,7 +703,7 @@ def _build_filters(
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
     stage=None, outcome=None, reachable=None, audience=None, origin=None,
     ingredient_user=None, big=None, source=None, has_email=None, has_whatsapp=None, archived=None,
-    mailbox=None, quality=None, prefix="",
+    mailbox=None, quality=None, persona=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
@@ -715,6 +717,16 @@ def _build_filters(
         grades = {"best": ("A", "B")}.get(quality.strip().lower(), (quality.strip().upper(),))
         clauses.append(f"{prefix}quality_grade IN ({', '.join('?' for _ in grades)})")
         params.extend(grades)
+
+    if persona:
+        if persona == "start_here":  # the kit's six "Start here" personas
+            from .personas import PERSONAS
+
+            keys = [k for k, m in PERSONAS.items() if m["priority"] == "Start here"]
+        else:
+            keys = [persona.strip()]
+        clauses.append(f"{prefix}persona IN ({', '.join('?' for _ in keys)})")
+        params.extend(keys)
 
     if mailbox:
         # Emailed from this sending mailbox (directly, or via a shared address).
@@ -1042,6 +1054,16 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
              "segment": segment, "state": state, "city_name": city_name},
         )
 
+        persona_rows = run(
+            """
+            SELECT persona, COUNT(*) AS total
+            FROM contact_recovery WHERE 1=1 {where}
+            GROUP BY persona ORDER BY total DESC
+            """,
+            {**{k: v for k, v in base.items() if k != "persona"},
+             "segment": segment, "state": state, "city_name": city_name},
+        )
+
         category_rows = run(
             """
             SELECT category, lead_segment(category) AS segment, COUNT(*) AS total
@@ -1085,7 +1107,16 @@ def get_lead_facets(segment=None, state=None, city_name=None, **filters):
             {"name": r["audience"], "label": audience_label(r["audience"]), "total": r["total"]}
             for r in audience_rows
         ],
+        "personas": _persona_facets(persona_rows),
     }
+
+
+def _persona_facets(rows):
+    from .personas import PERSONAS
+
+    counts = {r["persona"]: r["total"] for r in rows if r["persona"]}
+    return [{"name": key, "label": meta["label"], "num": meta["num"], "priority": meta["priority"],
+             "cluster": meta["cluster"], "total": counts.get(key, 0)} for key, meta in PERSONAS.items()]
 
 
 def get_lead_by_id(lead_id):
