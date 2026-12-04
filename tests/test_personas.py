@@ -1,0 +1,105 @@
+import re
+from email.message import Message
+
+import pytest
+
+from lead_engine import inbox_tidy, messaging, storage
+from lead_engine.message_templates import resolve_banner
+from lead_engine.models import Lead
+from lead_engine.personas import PERSONAS, classify_persona, update_all
+
+
+@pytest.mark.parametrize("category,name,persona", [
+    ("bakery", "City Bakery", "home_baker"),
+    ("cafe", "Chai Point", "chai_loyalist"),
+    ("hotel", "Hotel Temple View", "chai_loyalist"),          # a common word never overrides a clear category
+    ("restaurant", "Bodhi Greens Organic Vegan", "plant_based_eater"),
+    ("confectionery", "Bhukhanlal Sweets", "festival_keeper"),
+    ("caterer", "Gowri Catering", "festival_keeper"),
+    ("supermarket", "Reliance Smart", "sugar_swapper"),
+    ("ice_cream", "Giani's", "sugar_swapper"),
+    ("supermarket", "Shree Pant Kirana Store", "everyday_household"),
+    ("convenience", "Gowtham General Store", "everyday_household"),
+    ("deli", "Mahalaxmi Store", "everyday_household"),
+    ("general", "Raj Bakery", "home_baker"),
+    ("health_food", "Dhanyam Organic shop", "clean_label_purist"),
+    ("convenience", "Noorani Dry Fruits", "healthy_gifter"),
+    ("supermarket", "Firstcry Store", "mindful_parent"),
+    ("fast_food", "Ayush Sweets", "chai_loyalist"),           # "Ayush" is a name, not Ayurveda
+    ("health_food", "Protein Factory", "gym_regular"),
+    ("cafe", "St. Xavier's College Cafe", "gen_z_snacker"),
+    ("food_industry", "Agro Foods", "clean_label_purist"),
+])
+def test_business_maps_to_the_persona_it_serves(category, name, persona):
+    assert classify_persona(category, name, "Agra, Uttar Pradesh, India") == persona
+
+
+def test_overseas():
+    assert classify_persona("supermarket", "Patel Brothers Indian Grocery", "Edison, New Jersey, USA") == "nri_home_cook"
+    assert classify_persona("supermarket", "Whole Foods", "Austin, Texas, USA") == "global_sweetener_shopper"
+
+
+BANNED = re.compile(r"\b(healthy|healthier|guilt-free|superfood|sugar-free|detox|immunity|purif\w*|aids digestion|"
+                    r"low-gi|glycemic|diabetic|weight loss|chemical-free|naturally better|energy boost|stamina|"
+                    r"sulphur-free)\b", re.I)
+
+
+def test_every_persona_pitch_follows_the_kit():
+    assert len(PERSONAS) == 17 and [m["num"] for m in PERSONAS.values()] == list(range(1, 18))
+    for key, meta in PERSONAS.items():
+        text = " ".join((meta["email_subject"], meta["email_body"], meta["whatsapp_body"]))
+        assert not BANNED.search(text), (key, BANNED.search(text).group(0))
+        assert meta["image"].exists(), key
+        assert "{greeting_name}" in meta["email_body"] and "{company_phone}" in meta["whatsapp_body"]
+        assert re.split(r" \(|,| –", meta["hero_products"][0])[0].lower() in meta["email_body"].lower().replace("ready gift", "gift"), key
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "p.db")
+    storage.init_storage()
+    from lead_engine.whatsapp_storage import init_whatsapp_storage
+
+    init_whatsapp_storage()
+    return storage.upsert_lead(Lead(business_name="Sharma Bakers", city="Agra, Uttar Pradesh, India",
+                                    category="bakery", email="sharmabakers@gmail.com"))
+
+
+def test_draft_uses_the_persona_pitch_and_image(db):
+    assert update_all()["changed"] >= 1
+    lead = storage.get_lead_by_id(db)
+    assert lead["persona"] == "home_baker"
+    draft = messaging.draft_for_lead(lead)
+    assert draft["audience"] == "home_baker" and draft["persona_label"] == "Home Baker"
+    assert draft["email_subject"] == "Caramel notes, straight from the cane | Jaggery for Sharma Bakers"
+    assert "Dear Sharma Bakers Team" in draft["email_body"] and "Muscovado" in draft["email_body"]
+    assert resolve_banner("home_baker").name == "08_home_baker.jpg"
+    assert "/outreach/banner/home_baker" in draft["banner_url"]
+    # A chosen business-type template still wins.
+    assert messaging.draft_for_lead(lead, audience="bakery")["audience"] == "bakery"
+    assert storage.count_leads(persona="home_baker") == 1 and storage.count_leads(persona="start_here") == 1
+    assert storage.count_leads(persona="chai_loyalist") == 0
+
+
+def _mail(sender, subject, **headers):
+    msg = Message()
+    msg["From"], msg["Subject"] = sender, subject
+    for key, value in headers.items():
+        msg[key.replace("_", "-")] = value
+    return msg
+
+
+def test_inbox_keeps_only_real_replies():
+    emailed = {"cr@giani.example", "buyer@shop.example", "customercare@mart.example", "dead@shop.example"}
+    on_leads = emailed | {"customercare@indiamart.com"}
+    decide = lambda m: inbox_tidy.decide(m, "horeca2@dhampurgreen.com", emailed, on_leads)  # noqa: E731
+    assert decide(_mail("Somveer <horeca2@dhampurgreen.com>", "Business Proposal")) == "sent_copy"
+    assert decide(_mail("cr@giani.example", "Acknowledgement Mail Re: sugar")) == "auto_reply"
+    assert decide(_mail("Mail Delivery Subsystem <mailer-daemon@googlemail.com>", "Delivery Status Notification",
+                        X_Failed_Recipients="dead@shop.example")) == "bounce"
+    assert decide(_mail("customercare@mart.example", "BUSINESS REMINDER [TICKET #123]")) == "desk_reply"
+    # Stay in the Inbox: real replies, a person at a desk, mail unrelated to outreach.
+    assert decide(_mail("buyer@shop.example", "Re: Caramel notes")) is None
+    assert decide(_mail("customercare@mart.example", "RE: Stock Dhampur Green")) is None
+    assert decide(_mail("customercare@indiamart.com", "Weekly Update on Your Catalog")) is None
+    assert decide(_mail("accounts@dhampurgreen.com", "Create a new bill")) is None

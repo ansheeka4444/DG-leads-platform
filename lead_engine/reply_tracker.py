@@ -342,6 +342,13 @@ class AutoCheck:
                 except Exception:
                     pass
                 try:
+                    from . import inbox_tidy  # Inbox = real replies only (after they are recorded)
+
+                    if inbox_tidy.enabled():
+                        inbox_tidy.tidy()
+                except Exception:
+                    pass
+                try:
                     from .inbox_leads import sync  # website contact-form enquiries
 
                     sync(days=3)

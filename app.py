@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Literal, Optional
 import tempfile
@@ -804,6 +805,25 @@ def learning_train():
 @app.get("/integrations/replies/status")
 def replies_status():
     return reply_tracker.status()
+
+
+@app.post("/integrations/inbox/tidy")
+def tidy_inboxes_now():
+    """Sent copies, auto-replies and bounces out of the Inbox; real replies stay."""
+    from lead_engine import inbox_tidy
+
+    reply_tracker.check_replies()  # record everything on its lead first
+    return inbox_tidy.tidy()
+
+
+@app.get("/integrations/inbox/tidy")
+def inbox_tidy_status():
+    from lead_engine import inbox_tidy
+    from lead_engine.storage import get_connection
+
+    with get_connection() as con:
+        row = con.execute("SELECT value FROM integration_state WHERE key = ?", (inbox_tidy.STATE_KEY,)).fetchone()
+    return {"enabled": inbox_tidy.enabled(), "last_result": json.loads(row["value"]) if row else None}
 
 
 @app.post("/integrations/replies/check")

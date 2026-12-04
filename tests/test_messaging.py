@@ -12,6 +12,12 @@ from lead_engine.models import Lead
 from lead_engine.whatsapp_storage import init_whatsapp_storage
 
 
+@pytest.fixture(autouse=True)
+def _business_type_templates(monkeypatch):
+    """These tests cover the business-type templates (personas are tested in test_personas.py)."""
+    monkeypatch.setenv("OUTREACH_PERSONAS", "0")
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     db_path = tmp_path / "msg.db"
