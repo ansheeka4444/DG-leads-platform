@@ -15,10 +15,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { isCampaignActive, useCampaigns, usePortfolio } from "@/lib/api";
+import { isCampaignActive, useCampaigns, usePersonas, usePortfolio } from "@/lib/api";
 import { CHANNEL_LABEL, formatDay, formatNumber, humanize, OUTCOME_META, percent, relativeTime, todayISO } from "@/lib/format";
 import type { ActivityType, Outcome, PortfolioSummary, Segment, Stage } from "@/lib/types";
 import { ActivityChart } from "@/components/activity-chart";
+import { PersonaFunnelTable } from "@/components/persona-table";
 import { LeadDrawer } from "@/components/lead-drawer";
 import { cn, EmptyState, PageHeader, ProgressBar, StatCard } from "@/components/ui";
 
@@ -178,6 +179,22 @@ function CampaignsCard() {
 }
 
 const ACTIVITY_ICON: Record<ActivityType, LucideIcon> = { APPROACH: Send, RESPONSE: MessageSquareReply, NOTE: NotebookPen };
+
+function PersonaApproachCard() {
+  const personas = usePersonas();
+  const rows = (personas.data?.items ?? []).flatMap((p) => (p.stats ? [p.stats] : []));
+  return (
+    <section className="card overflow-hidden">
+      <div className="border-b border-border p-4">
+        <h2 className="font-display text-base font-bold">Approach by persona</h2>
+        <p className="text-xs text-muted">
+          Every lead is pitched with its persona&apos;s message and banner. Start-here personas first. Click a number to open those leads.
+        </p>
+      </div>
+      {personas.isPending ? <div className="skeleton m-4 h-40" /> : <PersonaFunnelTable rows={rows} hideEmpty />}
+    </section>
+  );
+}
 
 export default function PortfolioPage() {
   const { data, isPending, error } = usePortfolio();
@@ -413,6 +430,10 @@ export default function PortfolioPage() {
             </p>
           )}
         </Card>
+      </div>
+
+      <div className="mt-5">
+        <PersonaApproachCard />
       </div>
 
       <div className="mt-5">

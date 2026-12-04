@@ -697,7 +697,10 @@ class _WhatsAppSender:
         return False
 
     def send(self, lead, address, campaign_id, follow_up=False, mailbox=None):
-        audience = lead["audience"]
+        from .messaging import template_key_for
+
+        # The lead's persona banner (Communication Kit), like its email.
+        audience = template_key_for(lead)
         label = f"WhatsApp image template ({audience_label(audience, short=True)} banner)"
         if self.mode == "quickreply":
             return self._send_quickreply(lead, address, campaign_id)
@@ -722,7 +725,9 @@ class _WhatsAppSender:
 
     def _send_quickreply(self, lead, address, campaign_id):
         """Approved template from the Dhampur Green number via QuickReply."""
-        audience = lead["audience"]
+        from .messaging import template_key_for
+
+        audience = template_key_for(lead)
         label = "WhatsApp template via QuickReply"
         try:
             result = quickreply.send_template(lead, address)

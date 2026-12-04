@@ -48,6 +48,24 @@ def template_for(lead):
     return audience_templates().get(lead.get("audience") or "") or config()["template_id"]
 
 
+PERSONA_MEDIA_BASE = "https://raw.githubusercontent.com/ansheeka4444/DG-leads-platform/main/assets/personas/"
+
+
+def persona_media_url(lead):
+    """Public link to the lead's persona banner, sent as the template's header
+    image. Only for an image-header template: switch on with
+    QUICKREPLY_PERSONA_MEDIA=1 (a text-only template rejects a media link)."""
+    if os.getenv("QUICKREPLY_PERSONA_MEDIA", "0").strip() != "1":
+        return ""
+    from .personas import PERSONAS, persona_for
+
+    meta = PERSONAS.get(persona_for(lead))
+    if not meta:
+        return ""
+    base = os.getenv("PERSONA_MEDIA_BASE", PERSONA_MEDIA_BASE).strip()
+    return base.rstrip("/") + "/" + meta["image"].name
+
+
 def config():
     params = os.getenv("QUICKREPLY_TEMPLATE_PARAMS", "")
     return {
@@ -154,8 +172,9 @@ def build_body(lead, to):
     email = lead.get("contact_email") or lead.get("email")
     if email:
         body["email"] = email
-    if c["media_url"]:
-        body["link"] = c["media_url"]
+    media = persona_media_url(lead) or c["media_url"]
+    if media:
+        body["link"] = media
     if c["button_param"]:
         body["button_params"] = [fill(c["button_param"], values)]
     return body

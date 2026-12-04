@@ -128,3 +128,36 @@ def test_start_here_personas_sort_first(db):
     update_all()
     names = [r["business_name"] for r in storage.get_leads(sort="persona")]
     assert names == ["Sharma Bakers", "Kumar Kirana Store"]  # Home Baker (Start here) before Everyday Household (Caution)
+
+
+def test_funnel_and_approach_per_persona(db):
+    from lead_engine import funnel
+    from lead_engine.outreach import record_activity
+
+    update_all()
+    record_activity(db, "APPROACH", channel="EMAIL", notes="test")
+    rows = {r["key"]: r for r in funnel.persona_stats()}
+    assert len(rows) == 17 and list(rows)[0] == "home_baker"  # Start here + leads first
+    assert rows["home_baker"]["total"] == 1 and rows["home_baker"]["contacted"] == 1
+    assert rows["home_baker"]["to_approach"] == 0 and rows["home_baker"]["approached_by"] == {"EMAIL": 1}
+    assert rows["nri_home_cook"]["total"] == 0
+    assert funnel.funnel_report(30)["by_persona"][0]["key"] == "home_baker"
+
+
+def test_whatsapp_carries_the_persona_banner(db, monkeypatch):
+    from lead_engine import campaigns, quickreply
+
+    update_all()
+    lead = storage.get_lead_by_id(db)
+    monkeypatch.setenv("QUICKREPLY_PERSONA_MEDIA", "1")
+    assert quickreply.persona_media_url(lead).endswith("/assets/personas/08_home_baker.jpg")
+    monkeypatch.setenv("QUICKREPLY_PERSONA_MEDIA", "0")
+    assert quickreply.persona_media_url(lead) == ""
+
+    uploaded = []
+    monkeypatch.setattr(campaigns.whatsapp, "get_provider_status", lambda: {"mode": "mock", "ready": True, "message": ""})
+    monkeypatch.setattr(campaigns.whatsapp, "upload_media", lambda path: uploaded.append(path.name) or {"media_id": "m1"})
+    monkeypatch.setattr(campaigns.whatsapp, "send_image_template", lambda to, media: {"status": "MOCK"})
+    with campaigns._WhatsAppSender("test") as sender:
+        sender.send({**lead, "audience": "bakery"}, "919876543210", None)
+    assert uploaded == ["08_home_baker.jpg"]

@@ -413,6 +413,33 @@ export interface FunnelBreakdown {
   contact_rate: number;
 }
 
+export interface PersonaStats extends FunnelBreakdown {
+  key: string;
+  num: number;
+  priority: "Start here" | "Later" | "Caution";
+  cluster: string;
+  headline: string;
+  to_approach: number;
+  to_approach_reachable: number;
+  approached_by: Record<string, number>;
+}
+
+export interface PersonaInfo {
+  key: string;
+  num: number;
+  label: string;
+  cluster: string;
+  priority: "Start here" | "Later" | "Caution";
+  who: string;
+  reach: string;
+  headline: string;
+  key_message: string;
+  hero_products: string[];
+  signature: string;
+  watch_outs: string;
+  stats: PersonaStats | null;
+}
+
 export interface FunnelLeak {
   key: string;
   label: string;
@@ -434,6 +461,7 @@ export interface FunnelReport {
   email: { sent: number; test_mode: number; failed: number; bounced: number; unsubscribed: number };
   by_source: FunnelBreakdown[];
   by_audience: FunnelBreakdown[];
+  by_persona?: PersonaStats[];
   by_state: FunnelBreakdown[];
   leaks: FunnelLeak[];
   follow_up_days: number;

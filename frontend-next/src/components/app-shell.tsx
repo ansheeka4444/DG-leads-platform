@@ -2,6 +2,7 @@
 
 import {
   Building2,
+  Contact,
   Compass,
   Download,
   Filter,
@@ -28,7 +29,7 @@ import {
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { downloadFile, useFacets, useHealth, usePortfolio } from "@/lib/api";
+import { apiUrl, downloadFile, useFacets, useHealth, usePersonas, usePortfolio } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { useToast } from "./toast";
 import { cn } from "./ui";
@@ -47,6 +48,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
   { href: "/portfolio/", label: "Portfolio", icon: BriefcaseBusiness, match: (p) => p.startsWith("/portfolio"), badge: "followups" },
   { href: "/funnel/", label: "Funnel & traffic", icon: Filter, match: (p) => p.startsWith("/funnel") },
+  { href: "/personas/", label: "Personas", icon: Contact, match: (p) => p.startsWith("/personas") },
   { href: "/website/", label: "Website & search", icon: Globe2, match: (p) => p.startsWith("/website") },
   { href: "/people/", label: "Decision makers", icon: UserSearch, match: (p) => p.startsWith("/people") },
   {
@@ -77,13 +79,13 @@ const NAV: NavItem[] = [
     href: "/leads/",
     label: "Leads",
     icon: Users,
-    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && !q.get("quality") && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox"),
+    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && !q.get("quality") && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox") && !q.get("persona"),
   },
   {
     href: "/leads/?tier=HIGH",
     label: "Hot leads",
     icon: Flame,
-    match: (p, q) => isLeads(p) && q.get("tier") === "HIGH" && !q.get("segment"),
+    match: (p, q) => isLeads(p) && q.get("tier") === "HIGH" && !q.get("segment") && !q.get("persona"),
     badge: "hot",
   },
   { href: "/leads/?segment=B2B", label: "B2B leads", icon: Building2, match: (p, q) => isLeads(p) && q.get("segment") === "B2B" },
@@ -115,6 +117,48 @@ const NAV: NavItem[] = [
   { href: "/templates/", label: "Message templates", icon: LayoutTemplate, match: (p) => p.startsWith("/templates") },
   { href: "/discovery/", label: "Lead discovery", icon: Compass, match: (p) => p.startsWith("/discovery") },
 ];
+
+/** One sidebar entry per Communication Kit persona (Start here first), with its banner. */
+function PersonaNav({ pathname, params, onNavigate }: { pathname: string; params: URLSearchParams; onNavigate?: () => void }) {
+  const personas = usePersonas();
+  const rank = { "Start here": 0, Later: 1, Caution: 2 } as Record<string, number>;
+  const items = [...(personas.data?.items ?? [])].sort(
+    (a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) || (b.stats?.total ?? 0) - (a.stats?.total ?? 0),
+  );
+  if (!items.length) return null;
+  return (
+    <div className="mt-4">
+      <p className="px-3 pb-1 text-[10.5px] font-bold tracking-wider text-muted uppercase">Persona categories</p>
+      {items.map((p) => {
+        const active = isLeads(pathname) && params.get("persona") === p.key;
+        return (
+          <Link
+            key={p.key}
+            href={`/leads/?persona=${p.key}&show=all`}
+            onClick={onNavigate}
+            aria-current={active ? "page" : undefined}
+            title={p.headline}
+            className={cn(
+              "flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-[13px] font-medium transition",
+              active ? "bg-brand-soft text-brand" : "text-muted hover:bg-surface-2 hover:text-fg",
+              !p.stats?.total && "opacity-50",
+            )}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={apiUrl(`/outreach/banner/${p.key}`)} alt="" loading="lazy" className="h-5 w-7 shrink-0 rounded object-cover" />
+            <span className="flex-1 truncate">
+              {p.label}
+              {p.priority === "Start here" && <span className="ml-1 text-brand">★</span>}
+            </span>
+            <span className="text-[10px] tabular-nums" title="Still to approach">
+              {formatNumber(p.stats?.to_approach ?? 0)}
+            </span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
 
 function ThemeToggle() {
   const [dark, setDark] = useState(false);
@@ -195,6 +239,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             </Link>
           );
         })}
+        <PersonaNav pathname={pathname} params={params} onNavigate={onNavigate} />
       </nav>
 
       <div className="flex flex-col gap-0.5">

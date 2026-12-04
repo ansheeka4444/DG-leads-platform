@@ -144,7 +144,7 @@ def record_email_outcome(lead_id, to, subject, audience, status, created_by=None
     if status == "SENT":
         result = record_activity(
             lead_id, "APPROACH", channel="EMAIL",
-            notes=f"Email sent to {to}: {subject} ({source}, with banner)",
+            notes=f"Email sent to {to}: {subject} ({source}, {audience_label(audience, short=True)} pitch + banner)",
             created_by=created_by,
         )
         mark_shared_address(lead_id, to, subject, created_by)

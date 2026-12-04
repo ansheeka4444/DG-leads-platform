@@ -8,6 +8,7 @@ import { TrafficChart } from "@/components/traffic-chart";
 import { WebsiteEnquiries } from "@/components/website-enquiries";
 import { LearningCard } from "@/components/learning-card";
 import { useToast } from "@/components/toast";
+import { PersonaFunnelTable } from "@/components/persona-table";
 import { cn, PageHeader } from "@/components/ui";
 import { useCheckReplies, useFunnel } from "@/lib/api";
 import { formatDay, formatNumber, humanize, relativeTime } from "@/lib/format";
@@ -118,7 +119,7 @@ function Breakdown({ rows, linkFor }: { rows: FunnelBreakdown[]; linkFor?: (row:
 export default function FunnelPage() {
   const toast = useToast();
   const [days, setDays] = useState(30);
-  const [tab, setTab] = useState<"audience" | "state" | "source">("audience");
+  const [tab, setTab] = useState<"persona" | "audience" | "state" | "source">("persona");
   const report = useFunnel(days);
   const checkReplies = useCheckReplies();
   const r = report.data;
@@ -297,6 +298,7 @@ export default function FunnelPage() {
               <div className="flex rounded-xl border border-border p-0.5" role="tablist">
                 {(
                   [
+                    ["persona", "Persona"],
                     ["audience", "Business type"],
                     ["state", "State"],
                     ["source", "Source"],
@@ -315,6 +317,7 @@ export default function FunnelPage() {
                 ))}
               </div>
             </div>
+            {tab === "persona" && <PersonaFunnelTable rows={r.by_persona ?? []} />}
             {tab === "audience" && <Breakdown rows={r.by_audience} linkFor={(row) => `/leads/?audience=${row.key}&sort=priority`} />}
             {tab === "state" && <Breakdown rows={r.by_state} linkFor={(row) => `/leads/?state=${encodeURIComponent(row.label)}&sort=priority`} />}
             {tab === "source" && <Breakdown rows={r.by_source} />}

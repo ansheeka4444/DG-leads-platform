@@ -3,6 +3,7 @@ import type {
   DecisionMaker,
   WebsiteReport,
   FunnelReport,
+  PersonaInfo,
   Activity,
   ActivityType,
   Channel,
@@ -604,6 +605,14 @@ export function useGmailConnection() {
       postJSON<{ status: string; message: string }>("/outreach/email/test", { to, account }),
   });
   return { connect, disconnect, test };
+}
+
+export function usePersonas() {
+  return useQuery({
+    queryKey: ["personas"],
+    queryFn: ({ signal }) => getJSON<{ items: PersonaInfo[] }>("/personas", signal),
+    refetchInterval: 60_000,
+  });
 }
 
 export function useFunnel(days: number) {

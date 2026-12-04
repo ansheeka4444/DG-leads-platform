@@ -216,7 +216,8 @@ def personas_list():
     """The 17 consumer personas of the Communication Kit, with their pitch building blocks."""
     from lead_engine.personas import persona_list
 
-    return {"items": persona_list()}
+    stats = {row["key"]: row for row in funnel.persona_stats()}
+    return {"items": [{**p, "stats": stats.get(p["key"])} for p in persona_list()]}
 
 
 @app.get("/health")
@@ -566,12 +567,14 @@ def verify_quickreply():
 class QuickReplyTest(BaseModel):
     phone: str = Field(min_length=10, max_length=20)
     name: str = Field(default="Dhampur Green team", max_length=80)
+    persona: Optional[str] = Field(default=None, pattern=r"^[a-z_]{3,40}$")  # test that persona's banner
 
 
 @app.post("/integrations/quickreply/test")
 def test_quickreply(request: QuickReplyTest):
     """Send the template to your own number to see how it looks."""
-    lead = {"business_name": request.name, "contact_person": request.name, "city_name": "Delhi", "audience": "other"}
+    lead = {"business_name": request.name, "contact_person": request.name, "city_name": "Delhi", "audience": "other",
+            "persona": request.persona}
     try:
         return quickreply.send_template(lead, request.phone)
     except quickreply.QuickReplyError as exc:

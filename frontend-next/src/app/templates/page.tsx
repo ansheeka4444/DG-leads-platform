@@ -229,6 +229,11 @@ export default function TemplatesPage() {
   const templates = useTemplates();
   const status = useOutreachStatus();
   const [selected, setSelected] = useState("bakery");
+  // /templates/?key=home_baker opens that persona's pitch (link from the Personas page).
+  useEffect(() => {
+    const key = new URLSearchParams(window.location.search).get("key");
+    if (key) setSelected(key);
+  }, []);
   const items = templates.data?.items ?? [];
   const current = useMemo(() => items.find((t) => t.audience === selected) ?? items[0], [items, selected]);
 

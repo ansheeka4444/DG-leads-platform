@@ -103,6 +103,46 @@ def _row(r, **extra):
     return {**extra, **item}
 
 
+def persona_stats(con=None):
+    """Funnel + approach numbers per Communication Kit persona, kit order
+    (Start here first). Every persona is listed, also those with no leads."""
+    from .personas import PERSONAS, PRIORITY_ORDER
+
+    def run(con):
+        rows = {r["persona"]: r for r in con.execute(
+            f"SELECT l.persona AS persona, {_METRICS}, "
+            f"SUM(CASE WHEN NOT ({_CONTACTED}) THEN 1 ELSE 0 END) AS to_approach, "
+            f"SUM(CASE WHEN NOT ({_CONTACTED}) AND {_REACHABLE} THEN 1 ELSE 0 END) AS to_approach_reachable "
+            f"{_FROM} GROUP BY l.persona")}
+        by_channel = {}
+        for r in con.execute(
+            "SELECT l.persona AS persona, a.channel AS channel, COUNT(DISTINCT a.lead_id) AS n "
+            "FROM lead_activities a JOIN active_leads l ON l.id = a.lead_id "
+            "WHERE a.activity_type = 'APPROACH' AND a.channel IS NOT NULL GROUP BY l.persona, a.channel"):
+            by_channel.setdefault(r["persona"], {})[r["channel"]] = r["n"]
+        items = []
+        for key, meta in PERSONAS.items():
+            r = rows.get(key)
+            item = _row(r) if r else _row({k: 0 for k in ("total", "hot", "reachable", "contacted", "replied",
+                                                          "interested", "converted")})
+            items.append({
+                "key": key, "label": meta["label"], "num": meta["num"], "priority": meta["priority"],
+                "cluster": meta["cluster"], "headline": meta["headline"],
+                **item,
+                "to_approach": (r["to_approach"] or 0) if r else 0,
+                "to_approach_reachable": (r["to_approach_reachable"] or 0) if r else 0,
+                "approached_by": by_channel.get(key, {}),
+            })
+        items.sort(key=lambda i: (PRIORITY_ORDER.get(i["priority"], 3), -i["total"]))
+        return items
+
+    if con is not None:
+        return run(con)
+    init_storage()
+    with get_connection() as con:
+        return run(con)
+
+
 def funnel_report(days=30):
     init_storage()
     days = max(7, min(int(days), 180))
@@ -198,6 +238,7 @@ def funnel_report(days=30):
             for r in q(f"SELECT lead_audience(l.category, l.business_name) AS audience, {_METRICS} {_FROM} "
                        "GROUP BY audience ORDER BY hot DESC")
         ]
+        by_persona = persona_stats(con)
         by_state = [
             _row(r, label=r["state"])
             for r in q(f"SELECT lead_state(l.city) AS state, {_METRICS} {_FROM} GROUP BY state "
@@ -291,6 +332,7 @@ def funnel_report(days=30):
         },
         "by_source": by_source,
         "by_audience": by_audience,
+        "by_persona": by_persona,
         "by_state": by_state,
         "leaks": leaks,
         "follow_up_days": follow_up_days(),
