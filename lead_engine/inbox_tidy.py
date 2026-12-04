@@ -78,6 +78,17 @@ def decide(message, mailbox_address, emailed, on_leads):
     return kind
 
 
+def _all_mail(box):
+    """Gmail's All Mail folder (flag \\All; the name depends on the account language)."""
+    typ, folders = box.list()
+    for line in folders or []:
+        text = line.decode(errors="replace") if isinstance(line, bytes) else str(line)
+        flags, _, rest = text.partition(")")
+        if "\\all" in flags.lower():
+            return rest.rsplit(' "/" ', 1)[-1].strip().strip('"')
+    return None
+
+
 def _is_gmail(box):
     typ, caps = box.capability()
     return typ == "OK" and b"X-GM-EXT-1" in (caps[0] or b"")
@@ -113,12 +124,19 @@ def tidy_mailbox(settings, since, known):
                 action = decide(email.message_from_bytes(part[1]), settings["username"], *known)
                 if uid and action:
                     moves.setdefault(action, []).append(uid)
+        archive = _all_mail(box) if moves else None
+        if moves and not archive:
+            return {**counts, "skipped": "All Mail folder not found"}
         for action, ids in moves.items():
             for start in range(0, len(ids), 300):
                 chunk = ",".join(ids[start:start + 300])
                 if action in LABELS:
                     box.uid("STORE", chunk, "+X-GM-LABELS", f'("{LABELS[action]}")')
-                box.uid("STORE", chunk, "-X-GM-LABELS", "(\\Inbox)")
+                # Gmail ignores removing \Inbox while INBOX is selected; moving to
+                # All Mail is Gmail's "Archive": labels and the Sent copy stay.
+                typ, _ = box.uid("MOVE", chunk, f'"{archive}"')
+                if typ != "OK":
+                    raise imaplib.IMAP4.error(f"Gmail refused to archive ({typ})")
             counts[action] += len(ids)
     finally:
         try:

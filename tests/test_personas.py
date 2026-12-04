@@ -103,3 +103,11 @@ def test_inbox_keeps_only_real_replies():
     assert decide(_mail("customercare@mart.example", "RE: Stock Dhampur Green")) is None
     assert decide(_mail("customercare@indiamart.com", "Weekly Update on Your Catalog")) is None
     assert decide(_mail("accounts@dhampurgreen.com", "Create a new bill")) is None
+
+
+def test_all_mail_folder_found_in_any_language():
+    class Box:
+        def list(self):
+            return "OK", [b'(\HasNoChildren) "/" "INBOX"', b'(\All \HasNoChildren) "/" "[Gmail]/Alle Nachrichten"']
+
+    assert inbox_tidy._all_mail(Box()) == "[Gmail]/Alle Nachrichten"
