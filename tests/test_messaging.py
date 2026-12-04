@@ -104,7 +104,7 @@ def test_template_edit_and_reset(client):
     restored = client.delete("/outreach/templates/bakery").json()
     assert restored["customised"] is False
     assert restored["email_subject"] == "Better sugar for better bakes | Dhampur Green"
-    assert len(client.get("/outreach/templates").json()["items"]) == 9
+    assert len(client.get("/outreach/templates").json()["items"]) == 26  # 17 Communication Kit personas + 9 business types
 
 
 def test_banner_upload_resize_and_fallback(client):

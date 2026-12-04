@@ -122,6 +122,28 @@ function Editor({ template, defaultBannerCustom }: { template: MessageTemplate; 
             </h2>
             {template.customised && <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-bold text-brand">Edited</span>}
           </div>
+          {template.persona && (
+            <div className="mb-4 space-y-1.5 rounded-xl bg-surface-2 p-3 text-xs leading-relaxed">
+              <p>
+                <b>Persona {template.persona.num} · {template.persona.cluster} · {template.persona.priority}</b> · {template.persona.who}
+              </p>
+              <p>
+                <b>Reaches:</b> {template.persona.reach}
+              </p>
+              <p>
+                <b>Headline:</b> {template.persona.headline} <b>Key message:</b> {template.persona.key_message}
+              </p>
+              <p>
+                <b>Hero products:</b> {template.persona.hero_products.join(", ")}
+              </p>
+              <p>
+                <b>Offered to the business:</b> {template.persona.signature}
+              </p>
+              <p className="text-hot">
+                <b>Watch-outs (FSSAI):</b> {template.persona.watch_outs}
+              </p>
+            </div>
+          )}
           <label className="block">
             <span className="mb-1 block text-xs font-bold text-muted">Subject</span>
             <input className="field" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
@@ -214,7 +236,7 @@ export default function TemplatesPage() {
     <>
       <PageHeader
         title="Message templates"
-        description="One email and WhatsApp message per business type — chefs, bakeries, confectioners and more. Every email carries the banner inside the message."
+        description="Every lead gets the email, WhatsApp message and banner of its consumer persona (Dhampur Green Communication Kit). Business-type templates are used when you pick one by hand."
       />
 
       <div className="mb-5">
@@ -225,7 +247,13 @@ export default function TemplatesPage() {
       <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
         <nav aria-label="Business types" className="card h-fit p-2">
           {templates.isPending && Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton m-1 h-10" />)}
-          {items.map((t) => (
+          {items.map((t, i) => (
+            <div key={t.audience}>
+              {(i === 0 || items[i - 1]?.kind !== t.kind) && (
+                <div className="px-3 pt-3 pb-1 text-[11px] font-bold tracking-wide text-muted uppercase">
+                  {t.kind === "persona" ? "Consumer personas · Communication Kit" : "Business types"}
+                </div>
+              )}
             <button
               key={t.audience}
               type="button"
@@ -236,12 +264,17 @@ export default function TemplatesPage() {
                 current?.audience === t.audience ? "bg-brand-soft font-semibold text-brand" : "text-muted hover:bg-surface-2 hover:text-fg",
               )}
             >
-              <span>{t.label}</span>
+              <span>
+                {t.persona ? `${t.persona.num}. ` : ""}
+                {t.label}
+                {t.persona?.priority === "Start here" && <span className="ml-1 text-[10px] font-bold text-brand">★</span>}
+              </span>
               <span className="flex gap-1">
                 {t.customised && <span className="size-2 rounded-full bg-brand" title="Text edited" />}
                 {t.has_custom_banner && <ImageUp size={12} />}
               </span>
             </button>
+            </div>
           ))}
         </nav>
 

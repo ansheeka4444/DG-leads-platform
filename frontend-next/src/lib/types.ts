@@ -58,6 +58,8 @@ export interface Lead {
   quality_grade?: "A" | "B" | "C" | "D" | null;
   quality_score?: number | null;
   quality_reasons?: string[];
+  /** Consumer persona the business serves (Communication Kit), see lead_engine/personas.py */
+  persona?: string | null;
   /** Sugar-based products named on the lead's own website ("dhampur" = mentions Dhampur) */
   web_signals?: string[];
   /** Leads sharing this brand name (chain size) */
@@ -173,6 +175,7 @@ export interface LeadFacets {
   cities: Array<FacetOption & { state: string }>;
   categories: Array<FacetOption & { segment: Segment }>;
   audiences: Array<FacetOption & { label: string }>;
+  personas?: Array<FacetOption & { label: string; num: number; priority: string; cluster: string }>;
 }
 
 export interface ContactEvidence {
@@ -240,6 +243,8 @@ export interface LeadFilters {
   mailbox?: string;
   /** Reply chance: "best" = grade A + B */
   quality?: string;
+  /** Consumer persona key, or "start_here" for the kit's six Start-here personas */
+  persona?: string;
 }
 
 export interface AudienceOption {
@@ -258,6 +263,19 @@ export interface MessageTemplate {
   customised: boolean;
   updated_at: string | null;
   has_custom_banner: boolean;
+  kind?: "persona" | "audience";
+  persona?: {
+    num: number;
+    cluster: string;
+    priority: string;
+    who: string;
+    reach: string;
+    headline: string;
+    key_message: string;
+    hero_products: string[];
+    signature: string;
+    watch_outs: string;
+  };
 }
 
 export interface MessageDraft {

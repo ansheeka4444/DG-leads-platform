@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useArchiveLead, useLead } from "@/lib/api";
 import { useToast } from "./toast";
 import { humanize, safeHttpUrl, SEGMENT_META } from "@/lib/format";
+import { PERSONA_LABELS } from "@/lib/personas";
 import type { Channel, Lead } from "@/lib/types";
 import { ComposeEmail } from "./compose-email";
 import { DecisionMakers } from "./decision-makers";
@@ -184,6 +185,17 @@ export function LeadDrawer({
                   </h3>
                   <FitMeter score={lead.buyer_fit_score} tier={lead.buyer_fit_tier} />
                 </div>
+                {(() => {
+                  const persona = lead.persona ? PERSONA_LABELS[lead.persona] : undefined;
+                  return persona ? (
+                    <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand">
+                      <b>
+                        Persona {persona.num}. {persona.label}
+                      </b>{" "}
+                      · {persona.priority} · emails use this persona&apos;s pitch and banner
+                    </p>
+                  ) : null;
+                })()}
                 {lead.quality_grade && (
                   <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-xs">
                     <b>Reply chance {lead.quality_grade}</b>

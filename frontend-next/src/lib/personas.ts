@@ -1,0 +1,20 @@
+/** The 17 consumer personas of the Dhampur Green Communication Kit (lead_engine/personas.py). */
+export const PERSONA_LABELS: Record<string, { num: number; label: string; priority: "Start here" | "Later" | "Caution" }> = {
+  sugar_swapper: { num: 1, label: "Sugar Swapper", priority: "Start here" },
+  gym_regular: { num: 2, label: "Gym Regular", priority: "Later" },
+  ayurveda_follower: { num: 3, label: "Ayurveda Follower", priority: "Later" },
+  mindful_parent: { num: 4, label: "Mindful Parent", priority: "Later" },
+  new_mothers_family: { num: 5, label: "New Mother's Family", priority: "Later" },
+  heritage_senior: { num: 6, label: "Heritage Senior", priority: "Later" },
+  everyday_household: { num: 7, label: "Everyday Household", priority: "Caution" },
+  home_baker: { num: 8, label: "Home Baker", priority: "Start here" },
+  chai_loyalist: { num: 9, label: "Chai Loyalist", priority: "Start here" },
+  gourmet_explorer: { num: 10, label: "Gourmet Explorer", priority: "Later" },
+  clean_label_purist: { num: 11, label: "Clean-Label Purist", priority: "Later" },
+  plant_based_eater: { num: 12, label: "Plant-Based Eater", priority: "Later" },
+  gen_z_snacker: { num: 13, label: "Gen Z Snacker", priority: "Later" },
+  festival_keeper: { num: 14, label: "Festival Keeper", priority: "Start here" },
+  healthy_gifter: { num: 15, label: "Healthy Gifter", priority: "Start here" },
+  nri_home_cook: { num: 16, label: "NRI Home Cook", priority: "Start here" },
+  global_sweetener_shopper: { num: 17, label: "Global Natural-Sweetener Shopper", priority: "Caution" },
+};

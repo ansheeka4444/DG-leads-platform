@@ -39,6 +39,7 @@ import { useToast } from "@/components/toast";
 import { cn, EmptyState, FitMeter, PageHeader, ReachIndicator, SegmentBadge, StageBadge } from "@/components/ui";
 import { SOURCE_LABELS, SourceBanner } from "@/components/source-banner";
 import { openWhatsAppChat } from "@/components/whatsapp-banner-send";
+import { PERSONA_LABELS } from "@/lib/personas";
 
 const DEFAULTS = {
   segment: "",
@@ -53,6 +54,7 @@ const DEFAULTS = {
   origin: "",
   ingredient: "",
   quality: "",
+  persona: "",
   big: "",
   source: "",
   mailbox: "",
@@ -247,8 +249,20 @@ function RowActions({ lead, onOpen }: { lead: Lead; onOpen: (id: number, action?
 
 function SourceBadge({ lead }: { lead: Lead }) {
   const usesDhampur = lead.web_signals?.includes("dhampur");
+  const persona = lead.persona ? PERSONA_LABELS[lead.persona] : undefined;
   return (
     <>
+      {persona && (
+        <span
+          title={`Communication Kit persona #${persona.num} (${persona.priority}): email + banner are this persona's pitch`}
+          className={cn(
+            "rounded-md px-1.5 py-0.5 text-[10.5px] font-bold",
+            persona.priority === "Start here" ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted",
+          )}
+        >
+          {persona.num}. {persona.label}
+        </span>
+      )}
       {(lead.quality_grade === "A" || lead.quality_grade === "B") && (
         <span title={(lead.quality_reasons ?? []).join(" · ")} className="rounded-md bg-brand px-1.5 py-0.5 text-[10.5px] font-bold text-white dark:text-bg">
           Reply chance {lead.quality_grade}
@@ -414,11 +428,12 @@ export function LeadsView() {
       source: state.source,
       mailbox: state.mailbox,
       quality: state.quality,
+      persona: state.persona,
       archived: state.removed === "1" ? "true" : "",
       stage: state.stage as Stage | "",
       outcome: state.outcome as Outcome | "",
     }),
-    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.quality, state.removed],
+    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.quality, state.persona, state.removed],
   );
 
   const leads = useLeads(filters, page, pageSize, state.sort as SortOrder);
@@ -465,6 +480,8 @@ export function LeadsView() {
   if (state.state) chips.push(["state", state.state]);
   if (state.city) chips.push(["city", state.city]);
   if (state.category) chips.push(["category", humanize(state.category)]);
+  if (state.persona)
+    chips.push(["persona", state.persona === "start_here" ? "Start-here personas" : `Persona: ${PERSONA_LABELS[state.persona]?.label ?? humanize(state.persona)}`]);
   if (state.audience) chips.push(["audience", audienceOptions.find((a) => a.name === state.audience)?.label ?? humanize(state.audience)]);
   if (state.origin) chips.push(["origin", "Inbound enquiries"]);
   if (state.quality) chips.push(["quality", state.quality === "best" ? "Best reply chance (A + B)" : `Reply chance ${state.quality}`]);
@@ -570,6 +587,23 @@ export function LeadsView() {
                 <option key={m.account} value={m.account}>
                   Emailed from {m.label} · {m.address}
                 </option>
+              ))}
+            </select>
+
+            <select aria-label="Consumer persona" className="field" value={state.persona} onChange={(e) => update({ persona: e.target.value })}>
+              <option value="">All personas (Communication Kit)</option>
+              <option value="start_here">★ Start-here personas · {formatNumber((facets.data?.personas ?? []).filter((p) => p.priority === "Start here").reduce((n, p) => n + p.total, 0))}</option>
+              {Array.from(new Set((facets.data?.personas ?? []).map((p) => p.cluster))).map((cluster) => (
+                <optgroup key={cluster} label={cluster}>
+                  {(facets.data?.personas ?? [])
+                    .filter((p) => p.cluster === cluster)
+                    .map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.num}. {p.label} · {formatNumber(p.total)}
+                        {p.priority === "Start here" ? " · Start here" : p.priority === "Caution" ? " · Caution" : ""}
+                      </option>
+                    ))}
+                </optgroup>
               ))}
             </select>
 
