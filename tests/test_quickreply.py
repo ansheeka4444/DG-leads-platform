@@ -61,7 +61,7 @@ def test_status_lists_missing(monkeypatch):
     monkeypatch.setenv("QUICKREPLY_SECRET_KEY", "")
     monkeypatch.setenv("QUICKREPLY_TEMPLATE_ID", "")
     st = quickreply.status()
-    assert st["ready"] is False and st["missing"] == ["secret key", "template ID"]
+    assert st["ready"] is False and st["missing"] == ["secret key", "template ID or audience template mapping"]
 
 
 def test_single_send_uses_template_and_logs(client):

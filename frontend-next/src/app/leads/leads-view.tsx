@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { downloadFile, toQuery, useEmailAccounts, useFacets, useLeads } from "@/lib/api";
+import { downloadFile, toQuery, useEmailAccounts, useFacets, useLeads, useLogActivity } from "@/lib/api";
 import { formatDay, formatNumber, humanize, OUTCOME_META, percent, relativeTime, SEGMENT_META, STAGE_META, todayISO } from "@/lib/format";
 import type { Lead, LeadFilters, Outcome, Segment, SortOrder, Stage, Tier } from "@/lib/types";
 import { useDebouncedCallback, useUrlState } from "@/lib/use-url-state";
@@ -176,6 +176,7 @@ function OutreachCell({ lead }: { lead: Lead }) {
 }
 
 function ContactCell({ lead }: { lead: Lead }) {
+  const logActivity = useLogActivity();
   if (!lead.phone && !lead.email && !lead.contact_person) {
     return <span className="text-xs text-muted">{lead.website ? "Via website" : lead.reach_channels.includes("social") ? "Via social profile" : "No contact yet"}</span>;
   }
@@ -200,7 +201,14 @@ function ContactCell({ lead }: { lead: Lead }) {
             // Open the WhatsApp app directly (web only as a fallback).
             e.preventDefault();
             e.stopPropagation();
-            openWhatsAppChat(lead.whatsapp_number);
+            if (!openWhatsAppChat(lead.whatsapp_number)) return;
+            // A WhatsApp sent from this site marks the lead Approached.
+            if (lead.outreach_status === "TO_APPROACH") {
+              logActivity.mutate({
+                id: lead.id,
+                body: { activity_type: "APPROACH", channel: "WHATSAPP", notes: "WhatsApp chat opened from the leads list" },
+              });
+            }
           }}
           className="flex items-center gap-1.5 hover:text-brand"
         >

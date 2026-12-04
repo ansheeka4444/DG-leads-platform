@@ -97,9 +97,36 @@ export function OutreachQueue({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, channel, JSON.stringify(filters)]);
 
+  // Lead ids already logged as Approached when their WhatsApp chat was opened.
+  const approached = useRef(new Set<number>());
   useEffect(() => {
     setOpened(false);
   }, [index]);
+
+  const chatOpened = () => {
+    setOpened(true);
+    if (!current || approached.current.has(current.id)) return;
+    const id = current.id;
+    approached.current.add(id);
+    log.mutate(
+      {
+        id,
+        body: {
+          activity_type: "APPROACH",
+          channel: "WHATSAPP",
+          notes: "WhatsApp chat opened and message sent from the outreach queue",
+          created_by: author.trim() || null,
+        },
+      },
+      {
+        onSuccess: () => setSentCount((n) => n + 1),
+        onError: (e) => {
+          approached.current.delete(id);
+          toast(e.message, "error");
+        },
+      },
+    );
+  };
 
   useEffect(() => {
     if (draft.data) setText(draft.data.whatsapp_body);
@@ -127,6 +154,7 @@ export function OutreachQueue({
 
   const markSent = () => {
     if (!current) return;
+    if (isWa && approached.current.has(current.id)) return next(); // already logged on opening
     log.mutate(
       {
         id: current.id,
@@ -267,7 +295,7 @@ export function OutreachQueue({
                     number={current.whatsapp_number}
                     banner={banner}
                     text={text}
-                    onOpened={() => setOpened(true)}
+                    onOpened={chatOpened}
                   />
                 </div>
               ) : (

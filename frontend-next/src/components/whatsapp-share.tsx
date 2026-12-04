@@ -48,6 +48,32 @@ export function WhatsAppShare({
     onOpened();
   };
 
+  // A chat opened from this site counts as an approach: logged once per opening.
+  const approachLogged = useRef(false);
+  const chatOpenedManually = () => {
+    noteChatOpened();
+    if (approachLogged.current) return;
+    approachLogged.current = true;
+    logActivity.mutate(
+      {
+        id: lead.id,
+        body: {
+          activity_type: "APPROACH",
+          channel: "WHATSAPP",
+          notes: "WhatsApp chat opened and message sent from the lead drawer",
+          created_by: sender.trim() || null,
+        },
+      },
+      {
+        onSuccess: () => toast("Lead marked Approached (WhatsApp)", "success"),
+        onError: (error) => {
+          approachLogged.current = false;
+          toast(error.message, "error");
+        },
+      },
+    );
+  };
+
   const markWhatsAppSent = () => {
     logActivity.mutate(
       {
@@ -76,6 +102,7 @@ export function WhatsAppShare({
 
   useEffect(() => {
     setChatOpened(false);
+    approachLogged.current = false;
   }, [lead.id, open]);
 
   const draft = useDraft(open ? lead.id : null, audience, sender);
@@ -159,15 +186,15 @@ export function WhatsAppShare({
         </label>
         <SenderHint company={status.data?.company} />
         {draft.data && (
-          <WhatsAppBannerSend number={number} banner={banner} text={text} onOpened={noteChatOpened} />
+          <WhatsAppBannerSend number={number} banner={banner} text={text} onOpened={chatOpenedManually} />
         )}
-        {chatOpened && (
+        {chatOpened && !approachLogged.current && (
           <button type="button" className="btn-primary w-full justify-center" onClick={markWhatsAppSent} disabled={logActivity.isPending}>
             {logActivity.isPending ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
             I sent it — mark Approached
           </button>
         )}
-        <p className="text-xs text-muted">After sending in WhatsApp, confirm below to log this lead as Approached.</p>
+        <p className="text-xs text-muted">Opening the WhatsApp chat from here marks this lead Approached automatically.</p>
       </div>
 
       <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">

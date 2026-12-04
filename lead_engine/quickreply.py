@@ -9,7 +9,7 @@ https://docs.quickreply.ai/developer/apis/send-template-api
 .env
   QUICKREPLY_CLIENT_ID, QUICKREPLY_SECRET_KEY   Settings > Developers > API credentials
   QUICKREPLY_TEMPLATE_ID                         template > 3 dots > Copy Template Id
-  QUICKREPLY_TEMPLATE_PARAMS                     body variables in order, e.g. {greeting_name},{city}
+  QUICKREPLY_TEMPLATE_PARAMS                     body variables in order, e.g. {greeting_name},{city} (empty = none)
   QUICKREPLY_MEDIA_URL                           public image URL for image templates
   QUICKREPLY_BUTTON_PARAM                        dynamic website-button suffix, if any
   QUICKREPLY_WEBHOOK_TOKEN                       secret for the delivery / reply webhook
@@ -49,7 +49,7 @@ def template_for(lead):
 
 
 def config():
-    params = os.getenv("QUICKREPLY_TEMPLATE_PARAMS", "{greeting_name}")
+    params = os.getenv("QUICKREPLY_TEMPLATE_PARAMS", "")
     return {
         "client_id": os.getenv("QUICKREPLY_CLIENT_ID", "").strip(),
         "secret_key": os.getenv("QUICKREPLY_SECRET_KEY", "").strip(),

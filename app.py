@@ -81,13 +81,21 @@ app = FastAPI(
 app.include_router(whatsapp_router)
 app.include_router(outreach_router)
 
-# Allows `next dev` (localhost:3000) to call the API during development.
+# Allows `next dev` (localhost:3000) and the hosted dashboard pages
+# (DASHBOARD_ORIGINS in .env, e.g. the Netlify site) to call this API.
+_DASHBOARD_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"] + [
+    o.strip().rstrip("/") for o in os.getenv("DASHBOARD_ORIGINS", "").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=_DASHBOARD_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Chrome asks before an https page (Netlify) talks to this computer.
+    allow_private_network=True,
 )
+
+
 
 class DiscoveryRequest(BaseModel):
     state: Optional[str] = None
