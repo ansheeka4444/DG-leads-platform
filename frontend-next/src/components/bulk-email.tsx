@@ -3,7 +3,7 @@
 import { CheckCircle2, Clock3, FlaskConical, Loader2, Mails, MessageCircle, Send, Square, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { type EmailSender, isCampaignActive, useCampaign, useCampaignPreview, useCancelCampaign, useEmailAccounts, useRecordPermission, useStartCampaign } from "@/lib/api";
+import { type EmailSender, isCampaignActive, useAutoCampaign, useCampaign, useCampaignPreview, useCancelCampaign, useEmailAccounts, useRecordPermission, useStartCampaign, useStopAutoCampaign } from "@/lib/api";
 import { formatNumber, percent } from "@/lib/format";
 import type { CampaignChannel, LeadFilters } from "@/lib/types";
 import { useToast } from "./toast";
@@ -58,7 +58,8 @@ export function BulkEmailDialog({
   const permission = useRecordPermission();
   const [evidence, setEvidence] = useState("");
   const [agreed, setAgreed] = useState(false);
-  const [bestOnly, setBestOnly] = useState(true);
+  const [bestOnly, setBestOnly] = useState(false);
+  const [keepGoing, setKeepGoing] = useState(true);
   const [author, setAuthor] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [campaignId, setCampaignId] = useState<number | null>(null);
@@ -72,6 +73,8 @@ export function BulkEmailDialog({
   const start = useStartCampaign();
   const cancel = useCancelCampaign();
   const campaign = useCampaign(campaignId);
+  const auto = useAutoCampaign(open && !isWa);
+  const stopAuto = useStopAutoCampaign();
 
   useEffect(() => {
     try {
@@ -108,6 +111,8 @@ export function BulkEmailDialog({
     if (isEach && key === "over_daily_limit") return "Emails over today’s sending limit";
     return SKIP_LABELS[key] ?? key;
   };
+  // Today's limit is used up, but every-day sending can still be switched on.
+  const laterOnly = Boolean(p && !isWa && keepGoing && p.will_send === 0 && (p.skipped.over_daily_limit ?? 0) > 0);
   const skippedTotal = p ? Object.values(p.skipped).reduce((a, b) => a + b, 0) : 0;
 
   const send = () => {
@@ -118,9 +123,15 @@ export function BulkEmailDialog({
       /* storage unavailable */
     }
     start.mutate(
-      { filters, channel, skip_already_emailed: skipEmailed, created_by: author.trim() || null, sender: activeSender, best_only: !isWa && bestOnly },
+      { filters, channel, skip_already_emailed: skipEmailed, created_by: author.trim() || null, sender: activeSender, best_only: !isWa && bestOnly, keep_going: !isWa && keepGoing },
       {
         onSuccess: (created) => {
+          void auto.refetch();
+          if (created.id === null) {
+            toast(created.message ?? "Every-day sending is on", "success");
+            onClose();
+            return;
+          }
           setCampaignId(created.id);
           toast(live ? `Sending ${created.total} ${noun}…` : `Running a test of ${created.total} ${noun}…`);
         },
@@ -170,6 +181,16 @@ export function BulkEmailDialog({
       {campaignId === null ? (
         <>
           <div className="max-h-[66dvh] space-y-4 overflow-y-auto p-5">
+            {!isWa && auto.data?.active && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-soft p-3 text-sm">
+                <span>
+                  <strong>Every-day sending is on.</strong> {auto.data.message}
+                </span>
+                <button type="button" className="btn-ghost h-8 text-xs" onClick={() => stopAuto.mutate()} disabled={stopAuto.isPending}>
+                  <Square size={13} /> Stop every-day sending
+                </button>
+              </div>
+            )}
             {preview.isPending && <div className="skeleton h-40 rounded-2xl" />}
             {preview.error && <p className="rounded-xl bg-hot-soft p-3 text-sm text-hot">{preview.error.message}</p>}
 
@@ -332,6 +353,14 @@ export function BulkEmailDialog({
                       Best leads only (reply chance A / B)
                     </label>
                   )}
+                  {!isWa && (
+                    <label className="flex items-center gap-2 text-sm sm:col-span-2" title="Each mailbox may send only a limited number of emails per day. With this on, the rest go out automatically every day.">
+                      <input type="checkbox" checked={keepGoing} onChange={(e) => setKeepGoing(e.target.checked)} className="size-4 accent-[var(--brand)]" />
+                      {isEach
+                        ? "Keep sending every day until every mailbox has emailed every lead"
+                        : "Keep sending every day until every lead in this list is emailed"}
+                    </label>
+                  )}
                   <label className="block">
                     <span className="sr-only">Your name (signature)</span>
                     <input className="field h-9 text-sm" value={author} maxLength={80} onChange={(e) => setAuthor(e.target.value)} placeholder="Your name for the signature" />
@@ -445,10 +474,14 @@ export function BulkEmailDialog({
               type="button"
               className="btn-primary"
               onClick={send}
-              disabled={!p || !p.ready || p.will_send === 0 || start.isPending || (live && !confirmed)}
+              disabled={!p || !p.ready || (p.will_send === 0 && !laterOnly) || start.isPending || (live && !confirmed)}
             >
               {start.isPending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-              {live ? `Send ${formatNumber(p?.will_send ?? 0)} ${noun}` : `Test ${formatNumber(p?.will_send ?? 0)} ${noun}`}
+              {laterOnly
+                ? `Send ${formatNumber(p?.skipped.over_daily_limit ?? 0)} ${noun} from tomorrow`
+                : live
+                  ? `Send ${formatNumber(p?.will_send ?? 0)} ${noun}${keepGoing && !isWa && (p?.skipped.over_daily_limit ?? 0) > 0 ? ` now + ${formatNumber(p?.skipped.over_daily_limit ?? 0)} over the next days` : ""}`
+                  : `Test ${formatNumber(p?.will_send ?? 0)} ${noun}`}
             </button>
           </footer>
         </>

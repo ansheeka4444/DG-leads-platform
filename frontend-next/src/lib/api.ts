@@ -474,8 +474,10 @@ export function useStartCampaign() {
       created_by?: string | null;
       sender?: EmailSender;
       best_only?: boolean;
+      keep_going?: boolean;
     }) =>
-      postJSON<EmailCampaign>("/campaigns", body),
+      // id is null when today's limit is used up and every-day sending starts later.
+      postJSON<Omit<EmailCampaign, "id"> & { id: number | null; message?: string }>("/campaigns", body),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["campaigns"] }),
   });
 }
@@ -504,6 +506,32 @@ export function useCampaigns(limit = 5) {
     queryKey: ["campaigns", limit],
     queryFn: ({ signal }) => getJSON<{ items: EmailCampaign[] }>(`/campaigns?limit=${limit}`, signal),
     refetchInterval: (q) => (q.state.data?.items.some(isCampaignActive) ? 3_000 : false),
+  });
+}
+
+/** "Keep sending every day" Email all: on until every mailbox has emailed every lead. */
+export interface AutoCampaign {
+  active: boolean;
+  sender?: EmailSender;
+  message?: string;
+  campaign_ids?: number[];
+  checked_at?: string;
+}
+
+export function useAutoCampaign(enabled = true) {
+  return useQuery({
+    queryKey: ["campaign-auto"],
+    enabled,
+    refetchInterval: 60_000,
+    queryFn: ({ signal }) => getJSON<AutoCampaign>("/campaigns/auto", signal),
+  });
+}
+
+export function useStopAutoCampaign() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => postJSON<AutoCampaign>("/campaigns/auto/stop", {}),
+    onSuccess: (data) => client.setQueryData(["campaign-auto"], data),
   });
 }
 

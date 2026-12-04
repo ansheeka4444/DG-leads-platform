@@ -260,6 +260,8 @@ class CampaignRequest(BaseModel):
     sender: Literal["care", "horeca", "horeca2", "mailbox4", "mailbox5", "all", "each"] = "care"
     skip_already_emailed: bool = True
     best_only: bool = False  # only leads with a good reply chance (grade A / B)
+    # Email: start the next batch every day until every mailbox has emailed every lead.
+    keep_going: bool = False
     created_by: Optional[str] = Field(default=None, max_length=80)
     name: Optional[str] = Field(default=None, max_length=120)
 
@@ -298,15 +300,42 @@ def campaign_preview(request: CampaignRequest):
 @router.post("/campaigns", status_code=202)
 def start_campaign(request: CampaignRequest):
     """Email every matching lead with its business-type template + banner."""
+    from . import auto_email
+
+    keep_going = request.keep_going and request.channel == "email"
     try:
-        return campaigns.create_campaign(
+        created = campaigns.create_campaign(
             request.filters, request.skip_already_emailed, request.created_by, request.name, request.channel,
             request.sender, request.best_only,
         )
     except campaigns.CampaignError as exc:
+        if keep_going and "daily sending limit" in str(exc):
+            # Nothing fits today: the daily check starts it once the mailboxes have room.
+            state = auto_email.start(request.filters, request.sender, request.best_only, request.created_by)
+            return {"id": None, "total": 0, "auto": state,
+                    "message": "Today's limit is used up: sending starts automatically when the mailboxes have room"}
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if keep_going:
+        created["auto"] = auto_email.start(request.filters, request.sender, request.best_only, request.created_by,
+                                           created["id"])
+    return created
+
+
+@router.get("/campaigns/auto")
+def auto_campaign_status():
+    """The "keep sending every day" Email all, if one is on."""
+    from . import auto_email
+
+    return auto_email.status()
+
+
+@router.post("/campaigns/auto/stop")
+def auto_campaign_stop():
+    from . import auto_email
+
+    return auto_email.stop()
 
 
 @router.get("/campaigns")

@@ -43,6 +43,7 @@ from lead_engine import campaigns, lead_quality
 
 _indiamart_sync = AutoSync()
 _reply_check = reply_tracker.AutoCheck()
+_email_auto = None  # set in lifespan
 _web_refresh = web_analytics.AutoRefresh()
 
 
@@ -63,10 +64,16 @@ async def lifespan(_app):
     except Exception:
         pass  # grades stay as they were
     _reply_check.start()  # checks the outreach mailbox when Gmail is connected
+    global _email_auto
+    from lead_engine.auto_email import AutoContinue
+
+    _email_auto = AutoContinue()
+    _email_auto.start()  # "keep sending every day" Email all
     _web_refresh.start()  # website / Google search data once the Google key is uploaded
     yield
     _indiamart_sync.stop()
     _reply_check.stop()
+    _email_auto.stop()
     _web_refresh.stop()
 
 
