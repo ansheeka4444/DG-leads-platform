@@ -19,7 +19,7 @@ const SKIP_LABELS: Record<string, string> = {
   unverified: "Unverified address (not the business's own domain)",
   low_quality: "Low reply chance (grade C / D)",
   closed: "Not interested / already a customer",
-  already_emailed: "Emailed in the last 3 days, or already followed up",
+  already_emailed: "Already emailed from this mailbox (follow-up after 3 days), or replied",
   duplicate_email: "Same email as another lead",
   over_daily_limit: "Over today’s sending limit",
   no_whatsapp: "No WhatsApp mobile number",

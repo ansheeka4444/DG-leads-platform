@@ -140,15 +140,18 @@ def _already_contacted(channel):
     return {row["lead_id"] for row in rows}, {row["recipient"] for row in rows if row["recipient"]}
 
 
-def _address_history(channel):
-    """address -> (emails delivered, last delivered at)."""
+def _address_history(channel, mailbox=None):
+    """address -> (emails delivered, last delivered at, first mailbox);
+    only what ``mailbox`` sent when it is given."""
+    sql = ("SELECT LOWER(recipient) AS recipient, COUNT(*) AS n, MAX(created_at) AS last, "
+           "MIN(COALESCE(sender, 'care')) AS sender FROM outreach_messages "
+           "WHERE channel = ? AND status IN ('SENT', 'DELIVERED', 'READ') AND COALESCE(recipient, '') <> ''")
+    params = [channel.upper()]
+    if mailbox:
+        sql += " AND COALESCE(sender, 'care') = ?"
+        params.append(mailbox)
     with get_connection() as con:
-        rows = con.execute(
-            "SELECT LOWER(recipient) AS recipient, COUNT(*) AS n, MAX(created_at) AS last, "
-            "MIN(COALESCE(sender, 'care')) AS sender FROM outreach_messages "
-            "WHERE channel = ? AND status IN ('SENT', 'DELIVERED', 'READ') AND COALESCE(recipient, '') <> '' GROUP BY LOWER(recipient)",
-            (channel.upper(),),
-        ).fetchall()
+        rows = con.execute(sql + " GROUP BY LOWER(recipient)", params).fetchall()
     return {r["recipient"]: (r["n"], r["last"], r["sender"]) for r in rows}
 
 
@@ -208,6 +211,12 @@ def messaged_recently(lead_id, phone, hours=24):
 
 SENDER_ALL = "all"    # split: every lead gets one email, from one of the mailboxes
 SENDER_EACH = "each"  # no split: every lead gets one email from every mailbox
+
+
+def works_individually(channel, sender):
+    """Every mailbox decides on its own: a lead emailed from horeca can still
+    be emailed from care. Only "Split" shares one email per lead."""
+    return channel == "email" and bool(sender) and sender != SENDER_ALL
 
 
 def _sent_pairs():
@@ -355,11 +364,13 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
     leads = _matching_leads(filters, channel)
     matching = count_leads(**filters)
     sent_ids, sent_addresses = _already_contacted(channel) if skip_already_sent else (set(), set())
-    history = _address_history(channel) if channel == "email" else {}
-    bounced = _bounced_addresses() if channel == "email" else set()
     each = channel == "email" and sender == SENDER_EACH
+    single = works_individually(channel, sender) and not each
     accounts = email_senders(sender) if channel == "email" else []
-    pairs = _sent_pairs() if each and skip_already_sent else set()
+    # One mailbox: only its own emails count (first email + its own follow-up).
+    history = _address_history(channel, accounts[0] if single else None) if channel == "email" else {}
+    bounced = _bounced_addresses() if channel == "email" else set()
+    pairs = _sent_pairs() if (each or single) and skip_already_sent else set()
     keys = SKIP_KEYS[channel]
     no_address, already, duplicate = keys[0], keys[-3], keys[-2]
 
@@ -400,12 +411,13 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
             skipped["no_consent"] += 1
         elif lead.get("outreach_outcome") in CLOSED_OUTCOMES:
             skipped["closed"] += 1
-        elif each:
+        elif each or single:
             contacted = lead["id"] in sent_ids or address.lower() in sent_addresses
             replied = lead.get("outreach_status") == "REVERTED"
             mailboxes = pending_mailboxes(lead["id"], address, accounts, pairs)
             follow_up = not mailboxes and _follow_up_due(
-                history, address.lower(), replied, max_emails=len(accounts) + 1)
+                history, address.lower(), replied,
+                max_emails=len(accounts) + 1 if each else MAX_EMAILS_PER_ADDRESS)
             if follow_up:  # one follow-up only, not one per mailbox
                 first = history[address.lower()][2]
                 mailboxes = [first if first in accounts else accounts[0]]
@@ -438,7 +450,7 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
     by_sender = []
     if channel == "email":
         capacity = mailbox_capacity(accounts, live)
-        if each:
+        if each or single:
             recipients, over = assign_each(eligible, accounts, capacity)
         else:
             recipients, over = assign_senders(eligible, accounts, capacity, history)
@@ -734,6 +746,7 @@ def run_campaign(campaign_id):
     skip_already = bool(row["skip_already_emailed"])
     created_by = row["created_by"]
     each = channel == "email" and row["sender"] == SENDER_EACH
+    single = works_individually(channel, row["sender"]) and not each
     _update(campaign_id, status="RUNNING", started_at=_now())
 
     sent = failed = skipped = consecutive = 0
@@ -745,8 +758,9 @@ def run_campaign(campaign_id):
     try:
         with sender:
             sent_ids, sent_addresses = _already_contacted(channel) if skip_already else (set(), set())
-            history = _address_history(channel) if channel == "email" else {}
-            pairs = _sent_pairs() if each and skip_already else set()
+            single_box = email_senders(row["sender"])[0] if single else None
+            history = _address_history(channel, single_box) if channel == "email" else {}
+            pairs = _sent_pairs() if (each or single) and skip_already else set()
             max_emails = len(email_senders(SENDER_EACH)) + 1 if each else MAX_EMAILS_PER_ADDRESS
             for index, recipient in enumerate(recipients):
                 if _status(campaign_id) == "CANCELLING":
@@ -776,6 +790,8 @@ def run_campaign(campaign_id):
                     contacted = already or address.lower() in emailed_now
                     stop_lead = address.lower() in bounced or (
                         contacted and lead is not None and lead.get("outreach_status") == "REVERTED")
+                    already = not pending_mailboxes(recipient["lead_id"], address, [mailbox], pairs)
+                elif single:  # only this mailbox's own emails count
                     already = not pending_mailboxes(recipient["lead_id"], address, [mailbox], pairs)
                 over_cap = history.get(address.lower(), (0, None, None))[0] >= max_emails
                 if (

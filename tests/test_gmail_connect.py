@@ -191,6 +191,13 @@ def test_three_mailboxes_split_campaign(tmp_path, monkeypatch):
         p = client.post("/campaigns/preview",
                         json={"filters": {}, "channel": "email", "sender": "horeca", "skip_already_emailed": False}).json()
         assert [s["account"] for s in p["by_sender"]] == ["horeca"]
+        # Each mailbox works individually: leads approached from the other
+        # mailboxes still get horeca's email; only horeca's own lead is skipped.
+        p = client.post("/campaigns/preview", json={"filters": {}, "channel": "email", "sender": "horeca"}).json()
+        assert (p["will_send"], p["skipped"]["already_emailed"]) == (3, 1)
+        assert {r["sender"] for r in p["sample"]} == {"horeca"}
+        # "Split" still sends one email per lead in total.
+        assert client.post("/campaigns/preview", json={"filters": {}, "channel": "email", "sender": "all"}).json()["will_send"] == 0
 
         # "each": no split. Every lead from every mailbox; the mailbox that
         # already emailed a lead above is not repeated (4 leads x 4 - 4 = 12).
@@ -285,3 +292,35 @@ def test_normal_password_is_rejected_before_contacting_gmail(monkeypatch):
     monkeypatch.setattr(emailer, "verify_gmail_login", lambda u, p: (_ for _ in ()).throw(AssertionError("called")))
     with pytest.raises(ValueError, match="12 characters"):
         emailer.connect_gmail("horeca2@dhampurgreen.com", "MyPass@12345", account="horeca2")
+
+
+def test_gmail_timeout_reconnects_once_but_5xx_does_not(monkeypatch):
+    from email.message import EmailMessage
+
+    calls = []
+
+    class Flaky:
+        def __init__(self, error):
+            self.error = error
+
+        def send_message(self, msg, to_addrs=None):
+            calls.append(self.error)
+            if self.error:
+                raise self.error
+
+    mailer = emailer.Mailer.__new__(emailer.Mailer)
+    mailer.mode = "smtp"
+    mailer.cfg = {"from_name": "Team", "from_email": "care@dhampurgreen.com", "bcc": []}
+    connections = iter([Flaky(None)])
+    monkeypatch.setattr(mailer, "_close", lambda: None, raising=False)
+    monkeypatch.setattr(mailer, "_connect", lambda: setattr(mailer, "_smtp", next(connections)), raising=False)
+
+    msg = EmailMessage()
+    msg["To"], msg["From"] = "buyer@shop.in", "x@y.in"
+    mailer._smtp = Flaky(smtplib.SMTPDataError(451, b"4.4.2 Timeout - closing connection"))
+    assert mailer.send(msg)["status"] == "SENT" and len(calls) == 2
+
+    mailer._smtp = Flaky(smtplib.SMTPDataError(550, b"5.1.1 User unknown"))
+    with pytest.raises(smtplib.SMTPDataError):
+        mailer.send(msg)
+    assert len(calls) == 3

@@ -182,8 +182,14 @@ class Mailer:
         recipients = [msg["To"], *self.cfg["bcc"]]
         try:
             self._smtp.send_message(msg, to_addrs=recipients)
-        except smtplib.SMTPServerDisconnected:
-            # Long campaigns can outlive the server's idle timeout: reconnect once.
+        except (smtplib.SMTPServerDisconnected, smtplib.SMTPResponseException) as exc:
+            # Long campaigns can outlive the server's idle timeout ("421" /
+            # "451 4.4.2 Timeout - closing connection"): reconnect and try once
+            # more. A 4xx answer means Gmail did not take the message, so this
+            # never sends it twice; permanent 5xx errors are raised as they are.
+            code = getattr(exc, "smtp_code", None)
+            if code is not None and not 400 <= code < 500:
+                raise
             self._close()
             self._connect()
             self._smtp.send_message(msg, to_addrs=recipients)
