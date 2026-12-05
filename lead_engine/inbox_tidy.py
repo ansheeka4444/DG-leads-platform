@@ -1,13 +1,15 @@
 """
 Keep the outreach mailboxes' Inbox for real replies only.
 
-Sent emails belong in Sent. In Gmail, a mail the team sends with its own
-address in "To" (leads in Bcc) also lands in the Inbox, and every campaign
-brings back out-of-office replies, ticket acknowledgements and bounces. For
-every connected Gmail mailbox this:
+Every email the team sends is also shown in the Inbox (the owner wants to
+see all outgoing mail there): Gmail files mail sent over SMTP under Sent only,
+so the sent messages get the Inbox label too (they stay in Sent as well).
+SENT_IN_INBOX=0 switches back to keeping sent mail out of the Inbox.
+Every campaign also brings back out-of-office replies, ticket
+acknowledgements and bounces. For every connected Gmail mailbox this:
 
-  - takes our own sent copies (From = this mailbox) out of the Inbox; they
-    stay in Sent / All Mail
+  - shows every sent email in the Inbox as well (SENT_IN_INBOX, default on);
+    with SENT_IN_INBOX=0 our own sent copies are taken out of the Inbox
   - moves auto-replies, ticket / customer-care answers and bounces about
     outreach emails to the labels "Outreach/Auto-replies" and
     "Outreach/Bounces" (out of the Inbox)
@@ -42,6 +44,10 @@ def enabled():
     return os.getenv("INBOX_TIDY", "1").strip() != "0"
 
 
+def sent_in_inbox():
+    return os.getenv("SENT_IN_INBOX", "1").strip() != "0"
+
+
 def outreach_addresses(con):
     """-> (addresses we emailed, addresses on leads), lower case."""
     emailed = {r[0] for r in con.execute(
@@ -64,7 +70,7 @@ def decide(message, mailbox_address, emailed, on_leads):
     """-> None (leave it), 'sent_copy', 'auto_reply', 'desk_reply' or 'bounce'."""
     sender = parseaddr(message.get("From", ""))[1].lower()
     if sender == mailbox_address.lower():
-        return "sent_copy"
+        return None if sent_in_inbox() else "sent_copy"
     kind, addresses, subject, *_ = classify(message)
     if kind not in LABELS:
         return None  # a real reply, or ordinary mail
@@ -78,15 +84,33 @@ def decide(message, mailbox_address, emailed, on_leads):
     return kind
 
 
-def _all_mail(box):
-    """Gmail's All Mail folder (flag \\All; the name depends on the account language)."""
+def _folder(box, flag):
+    """A Gmail special folder by its flag (the name depends on the account language)."""
     typ, folders = box.list()
     for line in folders or []:
         text = line.decode(errors="replace") if isinstance(line, bytes) else str(line)
         flags, _, rest = text.partition(")")
-        if "\\all" in flags.lower():
+        if flag in flags.lower():
             return rest.rsplit(' "/" ', 1)[-1].strip().strip('"')
     return None
+
+
+def _all_mail(box):
+    """Gmail's All Mail folder (flag \\All)."""
+    return _folder(box, "\\all")
+
+
+def show_sent_in_inbox(box, since):
+    """Give every email sent since ``since`` the Inbox label -> how many."""
+    sent = _folder(box, "\\sent")
+    if not sent:
+        return 0
+    box.select(f'"{sent}"')
+    typ, data = box.uid("SEARCH", "X-GM-RAW", f'"-in:inbox after:{since:%Y/%m/%d}"')
+    uids = (data[0] or b"").split() if typ == "OK" else []
+    for start in range(0, len(uids), 300):
+        box.uid("STORE", b",".join(uids[start:start + 300]), "+X-GM-LABELS", "(\\Inbox)")
+    return len(uids)
 
 
 def _is_gmail(box):
@@ -94,9 +118,9 @@ def _is_gmail(box):
     return typ == "OK" and b"X-GM-EXT-1" in (caps[0] or b"")
 
 
-def tidy_mailbox(settings, since, known):
+def tidy_mailbox(settings, since, known, sent_since=None):
     """-> counts of what was moved in this mailbox (``known`` = outreach_addresses(con))."""
-    counts = {"sent_copy": 0, "auto_reply": 0, "desk_reply": 0, "bounce": 0, "checked": 0}
+    counts = {"sent_copy": 0, "auto_reply": 0, "desk_reply": 0, "bounce": 0, "checked": 0, "sent_to_inbox": 0}
     box = imaplib.IMAP4_SSL(settings["host"], 993, timeout=120)
     try:
         box.login(settings["username"], settings["password"])
@@ -138,6 +162,8 @@ def tidy_mailbox(settings, since, known):
                 if typ != "OK":
                     raise imaplib.IMAP4.error(f"Gmail refused to archive ({typ})")
             counts[action] += len(ids)
+        if sent_in_inbox():
+            counts["sent_to_inbox"] = show_sent_in_inbox(box, sent_since or since)
     finally:
         try:
             box.logout()
@@ -153,18 +179,24 @@ def tidy(days=None):
     with get_connection() as con:
         row = con.execute("SELECT value FROM integration_state WHERE key = ?", (STATE_KEY,)).fetchone()
         first_run = row is None
+        # The first run with "sent mail in the Inbox" also brings back the sent
+        # copies earlier runs archived.
+        sent_first = first_run or not json.loads(row[0]).get("sent_in_inbox")
         known = outreach_addresses(con)
     days = days or (FIRST_RUN_DAYS if first_run else DEFAULT_DAYS)
     since = date.today() - timedelta(days=days)
-    result = {"at": datetime.now(timezone.utc).isoformat(), "days": days, "mailboxes": {}, "errors": []}
+    sent_since = date.today() - timedelta(days=max(days, FIRST_RUN_DAYS if sent_first else DEFAULT_DAYS))
+    result = {"at": datetime.now(timezone.utc).isoformat(), "days": days, "mailboxes": {}, "errors": [],
+              "sent_in_inbox": sent_in_inbox()}
     for settings in boxes:
         try:
-            result["mailboxes"][settings["username"]] = tidy_mailbox(settings, since, known)
+            result["mailboxes"][settings["username"]] = tidy_mailbox(settings, since, known, sent_since)
         except (imaplib.IMAP4.error, OSError) as exc:
             result["errors"].append(f"{settings['username']}: {str(exc)[:150]}")
     moved = sum(c.get(k, 0) for c in result["mailboxes"].values() for k in ("sent_copy", "auto_reply", "desk_reply", "bounce"))
-    result["message"] = (f"Inbox tidied: {moved} sent copies / auto-replies / bounces moved out of the Inbox "
-                         f"in {len(result['mailboxes'])} mailbox(es); real replies stay")
+    shown = sum(c.get("sent_to_inbox", 0) for c in result["mailboxes"].values())
+    result["message"] = (f"Inbox tidied: {shown} sent emails shown in the Inbox, {moved} auto-replies / bounces "
+                         f"moved to Outreach labels in {len(result['mailboxes'])} mailbox(es); real replies stay")
     with get_connection() as con:
         con.execute(
             "INSERT INTO integration_state (key, value, updated_at) VALUES (?, ?, ?) "

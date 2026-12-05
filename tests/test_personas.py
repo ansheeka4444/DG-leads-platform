@@ -89,7 +89,8 @@ def _mail(sender, subject, **headers):
     return msg
 
 
-def test_inbox_keeps_only_real_replies():
+def test_inbox_keeps_only_real_replies(monkeypatch):
+    monkeypatch.setenv("SENT_IN_INBOX", "0")
     emailed = {"cr@giani.example", "buyer@shop.example", "customercare@mart.example", "dead@shop.example"}
     on_leads = emailed | {"customercare@indiamart.com"}
     decide = lambda m: inbox_tidy.decide(m, "horeca2@dhampurgreen.com", emailed, on_leads)  # noqa: E731
@@ -161,3 +162,30 @@ def test_whatsapp_carries_the_persona_banner(db, monkeypatch):
     with campaigns._WhatsAppSender("test") as sender:
         sender.send({**lead, "audience": "bakery"}, "919876543210", None)
     assert uploaded == ["08_home_baker.jpg"]
+
+
+def test_sent_mail_stays_in_the_inbox_by_default(monkeypatch):
+    monkeypatch.delenv("SENT_IN_INBOX", raising=False)
+    assert inbox_tidy.decide(_mail("Somveer <horeca2@dhampurgreen.com>", "Business Proposal"),
+                             "horeca2@dhampurgreen.com", set(), set()) is None
+
+    class Box:
+        stored = []
+
+        def list(self):
+            return "OK", [rb'(\HasNoChildren \Sent) "/" "[Gmail]/Sent Mail"']
+
+        def select(self, name):
+            self.selected = name
+
+        def uid(self, cmd, *args):
+            if cmd == "SEARCH":
+                return "OK", [b"5 6 7"]
+            self.stored.append(args)
+            return "OK", [b""]
+
+    from datetime import date
+
+    box = Box()
+    assert inbox_tidy.show_sent_in_inbox(box, date(2026, 12, 1)) == 3
+    assert box.selected == '"[Gmail]/Sent Mail"' and box.stored == [(b"5,6,7", "+X-GM-LABELS", "(\\Inbox)")]
