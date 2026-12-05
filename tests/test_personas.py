@@ -164,13 +164,16 @@ def test_whatsapp_carries_the_persona_banner(db, monkeypatch):
     assert uploaded == ["08_home_baker.jpg"]
 
 
-def test_sent_mail_stays_in_the_inbox_by_default(monkeypatch):
+def test_sent_mail_stays_in_sent_only_by_default(monkeypatch):
     monkeypatch.delenv("SENT_IN_INBOX", raising=False)
-    assert inbox_tidy.decide(_mail("Somveer <horeca2@dhampurgreen.com>", "Business Proposal"),
-                             "horeca2@dhampurgreen.com", set(), set()) is None
+    sent = _mail("Somveer <horeca2@dhampurgreen.com>", "Business Proposal")
+    assert inbox_tidy.decide(sent, "horeca2@dhampurgreen.com", set(), set()) == "sent_copy"
+    monkeypatch.setenv("SENT_IN_INBOX", "1")
+    assert inbox_tidy.decide(sent, "horeca2@dhampurgreen.com", set(), set()) is None
 
     class Box:
-        stored = []
+        def __init__(self):
+            self.stored, self.searched = [], []
 
         def list(self):
             return "OK", [rb'(\HasNoChildren \Sent) "/" "[Gmail]/Sent Mail"']
@@ -180,6 +183,7 @@ def test_sent_mail_stays_in_the_inbox_by_default(monkeypatch):
 
         def uid(self, cmd, *args):
             if cmd == "SEARCH":
+                self.searched.append(args[1])
                 return "OK", [b"5 6 7"]
             self.stored.append(args)
             return "OK", [b""]
@@ -187,5 +191,9 @@ def test_sent_mail_stays_in_the_inbox_by_default(monkeypatch):
     from datetime import date
 
     box = Box()
+    assert inbox_tidy.hide_sent_from_inbox(box, date(2026, 12, 1)) == 3
+    assert box.selected == '"[Gmail]/Sent Mail"' and box.searched == ['"in:inbox after:2026/12/01"']
+    assert box.stored == [(b"5,6,7", "-X-GM-LABELS", "(\Inbox)")]
+    box = Box()
     assert inbox_tidy.show_sent_in_inbox(box, date(2026, 12, 1)) == 3
-    assert box.selected == '"[Gmail]/Sent Mail"' and box.stored == [(b"5,6,7", "+X-GM-LABELS", "(\\Inbox)")]
+    assert box.stored == [(b"5,6,7", "+X-GM-LABELS", "(\Inbox)")]

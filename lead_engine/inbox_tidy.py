@@ -1,15 +1,12 @@
 """
 Keep the outreach mailboxes' Inbox for real replies only.
 
-Every email the team sends is also shown in the Inbox (the owner wants to
-see all outgoing mail there): Gmail files mail sent over SMTP under Sent only,
-so the sent messages get the Inbox label too (they stay in Sent as well).
-SENT_IN_INBOX=0 switches back to keeping sent mail out of the Inbox.
-Every campaign also brings back out-of-office replies, ticket
+Sent emails belong in Sent only (the owner: sent mail in the Inbox looks
+untidy). Every campaign also brings back out-of-office replies, ticket
 acknowledgements and bounces. For every connected Gmail mailbox this:
 
-  - shows every sent email in the Inbox as well (SENT_IN_INBOX, default on);
-    with SENT_IN_INBOX=0 our own sent copies are taken out of the Inbox
+  - keeps every sent email out of the Inbox (Inbox label off, it stays in
+    Sent); SENT_IN_INBOX=1 shows sent mail in the Inbox as well instead
   - moves auto-replies, ticket / customer-care answers and bounces about
     outreach emails to the labels "Outreach/Auto-replies" and
     "Outreach/Bounces" (out of the Inbox)
@@ -45,7 +42,7 @@ def enabled():
 
 
 def sent_in_inbox():
-    return os.getenv("SENT_IN_INBOX", "1").strip() != "0"
+    return os.getenv("SENT_IN_INBOX", "0").strip() == "1"
 
 
 def outreach_addresses(con):
@@ -100,17 +97,30 @@ def _all_mail(box):
     return _folder(box, "\\all")
 
 
-def show_sent_in_inbox(box, since):
-    """Give every email sent since ``since`` the Inbox label -> how many."""
+def _relabel_sent(box, since, show):
+    """Add (show) or take off the Inbox label on emails sent since ``since`` -> how many.
+    Done from the Sent folder: Gmail ignores \\Inbox label changes made while
+    the Inbox itself is selected."""
     sent = _folder(box, "\\sent")
     if not sent:
         return 0
     box.select(f'"{sent}"')
-    typ, data = box.uid("SEARCH", "X-GM-RAW", f'"-in:inbox after:{since:%Y/%m/%d}"')
+    query = "-in:inbox" if show else "in:inbox"
+    typ, data = box.uid("SEARCH", "X-GM-RAW", f'"{query} after:{since:%Y/%m/%d}"')
     uids = (data[0] or b"").split() if typ == "OK" else []
     for start in range(0, len(uids), 300):
-        box.uid("STORE", b",".join(uids[start:start + 300]), "+X-GM-LABELS", "(\\Inbox)")
+        box.uid("STORE", b",".join(uids[start:start + 300]), "+X-GM-LABELS" if show else "-X-GM-LABELS", "(\\Inbox)")
     return len(uids)
+
+
+def show_sent_in_inbox(box, since):
+    """Give every email sent since ``since`` the Inbox label too."""
+    return _relabel_sent(box, since, show=True)
+
+
+def hide_sent_from_inbox(box, since):
+    """Sent mail back to Sent only: takes the Inbox label off."""
+    return _relabel_sent(box, since, show=False)
 
 
 def _is_gmail(box):
@@ -120,7 +130,8 @@ def _is_gmail(box):
 
 def tidy_mailbox(settings, since, known, sent_since=None):
     """-> counts of what was moved in this mailbox (``known`` = outreach_addresses(con))."""
-    counts = {"sent_copy": 0, "auto_reply": 0, "desk_reply": 0, "bounce": 0, "checked": 0, "sent_to_inbox": 0}
+    counts = {"sent_copy": 0, "auto_reply": 0, "desk_reply": 0, "bounce": 0, "checked": 0, "sent_to_inbox": 0,
+              "sent_out_of_inbox": 0}
     box = imaplib.IMAP4_SSL(settings["host"], 993, timeout=120)
     try:
         box.login(settings["username"], settings["password"])
@@ -164,6 +175,8 @@ def tidy_mailbox(settings, since, known, sent_since=None):
             counts[action] += len(ids)
         if sent_in_inbox():
             counts["sent_to_inbox"] = show_sent_in_inbox(box, sent_since or since)
+        else:
+            counts["sent_out_of_inbox"] = hide_sent_from_inbox(box, sent_since or since)
     finally:
         try:
             box.logout()
@@ -179,9 +192,9 @@ def tidy(days=None):
     with get_connection() as con:
         row = con.execute("SELECT value FROM integration_state WHERE key = ?", (STATE_KEY,)).fetchone()
         first_run = row is None
-        # The first run with "sent mail in the Inbox" also brings back the sent
-        # copies earlier runs archived.
-        sent_first = first_run or not json.loads(row[0]).get("sent_in_inbox")
+        # When the SENT_IN_INBOX setting changes, the next run re-labels the
+        # last 90 days of sent mail (all into the Inbox, or all out again).
+        sent_first = first_run or json.loads(row[0]).get("sent_in_inbox") is not sent_in_inbox()
         known = outreach_addresses(con)
     days = days or (FIRST_RUN_DAYS if first_run else DEFAULT_DAYS)
     since = date.today() - timedelta(days=days)
@@ -194,9 +207,13 @@ def tidy(days=None):
         except (imaplib.IMAP4.error, OSError) as exc:
             result["errors"].append(f"{settings['username']}: {str(exc)[:150]}")
     moved = sum(c.get(k, 0) for c in result["mailboxes"].values() for k in ("sent_copy", "auto_reply", "desk_reply", "bounce"))
-    shown = sum(c.get("sent_to_inbox", 0) for c in result["mailboxes"].values())
-    result["message"] = (f"Inbox tidied: {shown} sent emails shown in the Inbox, {moved} auto-replies / bounces "
-                         f"moved to Outreach labels in {len(result['mailboxes'])} mailbox(es); real replies stay")
+    boxes_done = result["mailboxes"].values()
+    if sent_in_inbox():
+        sent_part = f"{sum(c.get('sent_to_inbox', 0) for c in boxes_done)} sent emails shown in the Inbox"
+    else:
+        sent_part = f"{sum(c.get('sent_out_of_inbox', 0) for c in boxes_done)} sent emails kept in Sent only"
+    result["message"] = (f"Inbox tidied: {sent_part}, {moved} sent copies / auto-replies / bounces moved out "
+                         f"in {len(result['mailboxes'])} mailbox(es); real replies stay")
     with get_connection() as con:
         con.execute(
             "INSERT INTO integration_state (key, value, updated_at) VALUES (?, ?, ?) "
