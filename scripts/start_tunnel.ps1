@@ -23,7 +23,8 @@ if (Get-Process cloudflared -ErrorAction SilentlyContinue) {
 }
 
 Remove-Item $log -ErrorAction SilentlyContinue
-Start-Process -FilePath $exe -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000", "--logfile", $log -WindowStyle Hidden
+# cloudflared prints the link on stderr ("--logfile" did not always write it).
+Start-Process -FilePath $exe -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000" -RedirectStandardError $log -WindowStyle Hidden
 $url = $null
 for ($n = 0; $n -lt 60 -and -not $url; $n++) {
     Start-Sleep -Seconds 1
