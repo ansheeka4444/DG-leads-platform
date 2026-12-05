@@ -11,3 +11,10 @@ def _no_real_dns(monkeypatch):
 
     monkeypatch.setattr(email_quality, "_lookup_mx", lambda domain: not domain.startswith("dead"))
     monkeypatch.setattr(email_quality, "_confirm_dead", lambda domains: {d for d in domains if d.startswith("dead")})
+
+
+@pytest.fixture(autouse=True)
+def _no_dashboard_login(monkeypatch):
+    """The real .env may set a dashboard password (hosted online); tests call
+    the API directly. tests/test_auth.py sets one where it checks the login."""
+    monkeypatch.delenv("DASHBOARD_PASSWORD", raising=False)
