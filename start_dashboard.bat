@@ -37,6 +37,9 @@ if %errorlevel%==0 (
     exit /b 0
 )
 
+REM Online link (free Cloudflare tunnel) - only when DASHBOARD_PASSWORD is set in .env.
+start "" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start_tunnel.ps1"
+
 echo Starting the Dhampur Green dashboard on http://localhost:8000 ...
 start "" /b cmd /c "timeout /t 4 >nul & start "" http://localhost:8000"
 "%PY%" -m uvicorn app:app --host 127.0.0.1 --port 8000
