@@ -12,6 +12,7 @@ import {
   BriefcaseBusiness,
   Inbox,
   LayoutTemplate,
+  LogOut,
   Menu,
   Moon,
   Store,
@@ -160,6 +161,18 @@ function PersonaNav({ pathname, params, onNavigate }: { pathname: string; params
   );
 }
 
+/** Shown on the hosted (internet) address, where the dashboard has a login. */
+function LogoutButton() {
+  const [hosted, setHosted] = useState(false);
+  useEffect(() => setHosted(!["localhost", "127.0.0.1"].includes(window.location.hostname)), []);
+  if (!hosted) return null;
+  return (
+    <a href="/logout" className="btn-icon" aria-label="Log out" title="Log out">
+      <LogOut size={16} />
+    </a>
+  );
+}
+
 function ThemeToggle() {
   const [dark, setDark] = useState(false);
   useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
@@ -267,6 +280,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           {health.isPending ? "Connecting…" : health.isSuccess ? "API connected" : "API offline"}
         </span>
         <ThemeToggle />
+        <LogoutButton />
       </div>
     </div>
   );

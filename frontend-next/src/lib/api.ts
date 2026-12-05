@@ -57,6 +57,10 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  // Hosted with a password and the session ran out: back to the login page.
+  if (response.status === 401 && !API_BASE && typeof window !== "undefined") {
+    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+  }
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {

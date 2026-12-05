@@ -92,6 +92,11 @@ app = FastAPI(
 )
 
 
+from lead_engine import auth  # noqa: E402
+
+# Password login (only when DASHBOARD_PASSWORD is set, e.g. when hosted online).
+app.middleware("http")(auth.middleware)
+app.include_router(auth.router)
 app.include_router(whatsapp_router)
 app.include_router(outreach_router)
 
