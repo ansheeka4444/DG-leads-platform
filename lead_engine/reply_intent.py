@@ -185,6 +185,11 @@ def check(dry_run=False):
             record_activity(lead_id, "RESPONSE", channel="EMAIL", outcome=result,
                             notes=f"Reply {label} (read automatically): “{snippet}”")
             counts[result] += 1
+            if result == "INTERESTED":
+                from .price_list import auto_send
+
+                if auto_send(lead_id, words):  # PRICE_LIST_AUTO=1: answer price / sample requests
+                    counts["price_list_sent"] = counts.get("price_list_sent", 0) + 1
         elif not result:
             counts["unclear"] += 1
     return counts

@@ -365,6 +365,21 @@ export function useSendEmail() {
   });
 }
 
+export function useSendPriceList() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, force = false }: { id: number; force?: boolean }) =>
+      postJSON<{ status: "SENT" | "MOCK"; to: string; mailbox: string; message: string }>(`/leads/${id}/price-list`, { force }),
+    onSuccess: (_data, { id }) => {
+      void client.invalidateQueries({ queryKey: ["outreach", id] });
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["lead", id] });
+      void client.invalidateQueries({ queryKey: ["messages", id] });
+      void client.invalidateQueries({ queryKey: ["funnel"] });
+    },
+  });
+}
+
 export function useLeadMessages(leadId: number | null) {
   return useQuery({
     queryKey: ["messages", leadId],

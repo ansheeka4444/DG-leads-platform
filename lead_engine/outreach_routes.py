@@ -170,6 +170,25 @@ def send_email(lead_id: int, request: EmailRequest):
         raise HTTPException(status_code=502, detail=f"Email could not be sent: {exc}") from exc
 
 
+class PriceListRequest(BaseModel):
+    created_by: Optional[str] = Field(default=None, max_length=80)
+    force: bool = False
+
+
+@router.post("/leads/{lead_id}/price-list")
+def send_price_list(lead_id: int, request: PriceListRequest):
+    """Answer the lead's reply with the price list PDF, in the same email thread."""
+    from . import price_list
+
+    _lead_or_404(lead_id)
+    try:
+        return price_list.send(lead_id, created_by=request.created_by, force=request.force)
+    except (ValueError, LookupError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Price list could not be sent: {exc}") from exc
+
+
 @router.get("/leads/{lead_id}/messages")
 def lead_messages(lead_id: int):
     _lead_or_404(lead_id)

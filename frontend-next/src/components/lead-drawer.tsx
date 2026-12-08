@@ -1,8 +1,8 @@
 "use client";
 
-import { Crown, ExternalLink, Globe, Mail, MapPin, MessageCircle, Phone, Search, Share2, ShieldCheck, Sparkles, Star, Wheat, X } from "lucide-react";
+import { Crown, ExternalLink, FileText, Globe, Mail, MapPin, MessageCircle, Phone, Search, Share2, ShieldCheck, Sparkles, Star, Wheat, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useArchiveLead, useLead } from "@/lib/api";
+import { useArchiveLead, useLead, useSendPriceList } from "@/lib/api";
 import { useToast } from "./toast";
 import { humanize, safeHttpUrl, SEGMENT_META } from "@/lib/format";
 import { PERSONA_LABELS } from "@/lib/personas";
@@ -158,6 +158,9 @@ export function LeadDrawer({
                 <button type="button" onClick={() => setComposer("email")} className="btn-ghost">
                   <Mail size={15} /> Email with banner
                 </button>
+                {lead.outreach_status === "REVERTED" && lead.outreach_outcome !== "NOT_INTERESTED" && (
+                  <PriceListButton leadId={lead.id} />
+                )}
                 {website && (
                   <a href={website} target="_blank" rel="noopener" className="btn-ghost">
                     <Globe size={15} /> Website
@@ -422,6 +425,34 @@ function RemoveButton({ lead }: { lead: Lead }) {
       }}
     >
       {removed ? "Restore lead" : "Remove lead"}
+    </button>
+  );
+}
+
+/** Answers the buyer's reply with the price list PDF, in the same email thread. */
+function PriceListButton({ leadId }: { leadId: number }) {
+  const send = useSendPriceList();
+  const toast = useToast();
+  const run = (force = false) =>
+    send.mutate(
+      { id: leadId, force },
+      {
+        onSuccess: (r) => toast(r.message, r.status === "SENT" ? "success" : "error"),
+        onError: (e) => {
+          if (e.message.includes("already sent") && window.confirm("The price list was already sent to this lead. Send it again?")) run(true);
+          else toast(e.message, "error");
+        },
+      },
+    );
+  return (
+    <button
+      type="button"
+      className="btn-primary"
+      disabled={send.isPending}
+      title="Reply in their email thread with the price list PDF and ask for products, monthly quantity and city"
+      onClick={() => window.confirm("Send the price list PDF as a reply in this buyer's email thread?") && run()}
+    >
+      <FileText size={15} /> {send.isPending ? "Sending…" : "Send price list"}
     </button>
   );
 }
