@@ -245,6 +245,8 @@ export interface LeadFilters {
   quality?: string;
   /** Consumer persona key, or "start_here" for the kit's six Start-here personas */
   persona?: string;
+  /** Funnel next step: reply | call | email | first_call */
+  next_step?: string;
 }
 
 export interface AudienceOption {
@@ -440,6 +442,14 @@ export interface PersonaInfo {
   stats: PersonaStats | null;
 }
 
+export interface NextStep {
+  key: "reply" | "call" | "email" | "first_call";
+  label: string;
+  hint: string;
+  count: number;
+  href: string;
+}
+
 export interface FunnelLeak {
   key: string;
   label: string;
@@ -464,6 +474,7 @@ export interface FunnelReport {
   by_persona?: PersonaStats[];
   by_state: FunnelBreakdown[];
   leaks: FunnelLeak[];
+  next_steps?: NextStep[];
   follow_up_days: number;
   next_follow_up: string | null;
   median_reply_days: number | null;

@@ -20,6 +20,7 @@ import { CHANNEL_LABEL, formatDay, formatNumber, humanize, OUTCOME_META, percent
 import type { ActivityType, Outcome, PortfolioSummary, Segment, Stage } from "@/lib/types";
 import { ActivityChart } from "@/components/activity-chart";
 import { PersonaFunnelTable } from "@/components/persona-table";
+import { NextStepsCard } from "@/components/next-steps";
 import { LeadDrawer } from "@/components/lead-drawer";
 import { cn, EmptyState, PageHeader, ProgressBar, StatCard } from "@/components/ui";
 
@@ -217,6 +218,10 @@ export default function PortfolioPage() {
       />
 
       {error && <p className="mb-4 rounded-xl bg-hot-soft p-3 text-sm text-hot">{error.message}</p>}
+
+      <div className="mb-5">
+        <NextStepsCard />
+      </div>
 
       {(data?.emails_by_mailbox ?? []).length > 0 && (
         <div className="mb-3 flex flex-wrap gap-2 text-xs">

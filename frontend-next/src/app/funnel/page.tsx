@@ -9,6 +9,7 @@ import { WebsiteEnquiries } from "@/components/website-enquiries";
 import { LearningCard } from "@/components/learning-card";
 import { useToast } from "@/components/toast";
 import { PersonaFunnelTable } from "@/components/persona-table";
+import { NextStepsCard } from "@/components/next-steps";
 import { cn, PageHeader } from "@/components/ui";
 import { useCheckReplies, useFunnel } from "@/lib/api";
 import { formatDay, formatNumber, humanize, relativeTime } from "@/lib/format";
@@ -188,6 +189,8 @@ export default function FunnelPage() {
           </section>
 
           <WebsiteEnquiries />
+
+          <NextStepsCard />
 
           {/* leaks */}
           <section>

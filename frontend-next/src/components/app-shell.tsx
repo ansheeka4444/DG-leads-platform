@@ -49,6 +49,12 @@ const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
   { href: "/portfolio/", label: "Portfolio", icon: BriefcaseBusiness, match: (p) => p.startsWith("/portfolio"), badge: "followups" },
   { href: "/funnel/", label: "Funnel & traffic", icon: Filter, match: (p) => p.startsWith("/funnel") },
+  {
+    href: "/leads/?next_step=reply&stage=all&show=all&sort=priority",
+    label: "Replies waiting",
+    icon: Inbox,
+    match: (p, q) => isLeads(p) && q.get("next_step") === "reply",
+  },
   { href: "/personas/", label: "Personas", icon: Contact, match: (p) => p.startsWith("/personas") },
   { href: "/website/", label: "Website & search", icon: Globe2, match: (p) => p.startsWith("/website") },
   { href: "/people/", label: "Decision makers", icon: UserSearch, match: (p) => p.startsWith("/people") },
@@ -80,7 +86,7 @@ const NAV: NavItem[] = [
     href: "/leads/",
     label: "Leads",
     icon: Users,
-    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && !q.get("quality") && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox") && !q.get("persona"),
+    match: (p, q) => isLeads(p) && !q.get("segment") && q.get("tier") !== "HIGH" && q.get("origin") !== "inbound" && q.get("ingredient") !== "1" && !q.get("quality") && q.get("big") !== "1" && !q.get("source") && q.get("removed") !== "1" && !q.get("mailbox") && !q.get("persona") && !q.get("next_step"),
   },
   {
     href: "/leads/?tier=HIGH",

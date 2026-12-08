@@ -193,7 +193,35 @@ def test_sent_mail_stays_in_sent_only_by_default(monkeypatch):
     box = Box()
     assert inbox_tidy.hide_sent_from_inbox(box, date(2026, 12, 1)) == 3
     assert box.selected == '"[Gmail]/Sent Mail"' and box.searched == ['"in:inbox after:2026/12/01"']
-    assert box.stored == [(b"5,6,7", "-X-GM-LABELS", "(\Inbox)")]
+    assert box.stored == [(b"5,6,7", "-X-GM-LABELS", r"(\Inbox)")]
     box = Box()
     assert inbox_tidy.show_sent_in_inbox(box, date(2026, 12, 1)) == 3
-    assert box.stored == [(b"5,6,7", "+X-GM-LABELS", "(\Inbox)")]
+    assert box.stored == [(b"5,6,7", "+X-GM-LABELS", r"(\Inbox)")]
+
+
+def test_funnel_next_steps_and_follow_up_dates(db):
+    from datetime import date, timedelta
+
+    from lead_engine import funnel, messaging
+    from lead_engine.outreach import record_activity
+
+    with storage.get_connection() as con:
+        con.execute("UPDATE contact_recovery SET phone = '+919876543210' WHERE id = ?", (db,))
+        con.commit()
+    record_activity(db, "APPROACH", channel="EMAIL", next_follow_up="2020-01-01")  # an old date
+    assert storage.count_leads(next_step="email") == 1  # emailed? no: no SENT email logged yet -> 0 emails < 2
+    record_activity(db, "APPROACH", channel="EMAIL")  # a new touch moves the old follow-up date on
+    outreach = storage.get_connection().execute("SELECT next_follow_up FROM lead_outreach WHERE lead_id = ?", (db,)).fetchone()
+    assert outreach[0] >= (date.today() + timedelta(days=funnel.follow_up_days())).isoformat()
+    assert storage.count_leads(next_step="email") == 0  # not due any more
+    for _ in range(2):
+        messaging.log_message(db, "EMAIL", "home_baker", "sharmabakers@gmail.com", "s", "b", "SENT")
+    with storage.get_connection() as con:
+        con.execute("UPDATE lead_outreach SET next_follow_up = '2020-01-01' WHERE lead_id = ?", (db,))
+        con.commit()
+    assert storage.count_leads(next_step="call") == 1  # 2 emails unanswered + a phone: call
+    record_activity(db, "RESPONSE", channel="EMAIL", outcome="FOLLOW_UP")
+    assert storage.count_leads(next_step="reply") == 1
+    record_activity(db, "NOTE", notes="Called, sending price list")
+    assert storage.count_leads(next_step="reply") == 0  # acted on
+    assert [s["key"] for s in funnel.funnel_report(30)["next_steps"]] == ["reply", "call", "email", "first_call"]

@@ -55,6 +55,7 @@ const DEFAULTS = {
   ingredient: "",
   quality: "",
   persona: "",
+  next_step: "",
   big: "",
   source: "",
   mailbox: "",
@@ -69,6 +70,13 @@ const DEFAULTS = {
 };
 
 const PAGE_SIZES = ["25", "50", "100"];
+
+const NEXT_STEP_LABELS: Record<string, string> = {
+  reply: "Next: answer their reply",
+  call: "Next: call / WhatsApp (emails unanswered)",
+  email: "Next: follow-up email",
+  first_call: "Next: first call (hot, phone only)",
+};
 
 /* ---------------- segment tabs ---------------- */
 
@@ -498,11 +506,12 @@ export function LeadsView() {
       mailbox: state.mailbox,
       quality: state.quality,
       persona: state.persona,
+      next_step: state.next_step,
       archived: state.removed === "1" ? "true" : "",
       stage: (state.stage === "all" ? "" : state.stage) as Stage | "",
       outcome: state.outcome as Outcome | "",
     }),
-    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.quality, state.persona, state.removed],
+    [state.segment, state.tier, state.state, state.city, state.category, state.q, state.contact, state.stage, state.outcome, state.show, state.audience, state.origin, state.ingredient, state.big, state.source, state.mailbox, state.quality, state.persona, state.next_step, state.removed],
   );
 
   // "To approach" is only the page's default view. An email campaign still
@@ -558,6 +567,7 @@ export function LeadsView() {
   if (state.category) chips.push(["category", humanize(state.category)]);
   if (state.persona)
     chips.push(["persona", state.persona === "start_here" ? "Start-here personas" : `Persona: ${PERSONA_LABELS[state.persona]?.label ?? humanize(state.persona)}`]);
+  if (state.next_step) chips.push(["next_step", NEXT_STEP_LABELS[state.next_step] ?? state.next_step]);
   if (state.audience) chips.push(["audience", audienceOptions.find((a) => a.name === state.audience)?.label ?? humanize(state.audience)]);
   if (state.origin) chips.push(["origin", "Inbound enquiries"]);
   if (state.quality) chips.push(["quality", state.quality === "best" ? "Best reply chance (A + B)" : `Reply chance ${state.quality}`]);
