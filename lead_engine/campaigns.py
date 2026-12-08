@@ -44,7 +44,7 @@ MAX_CONSECUTIVE_FAILURES = 5
 FILTER_KEYS = {
     "segment", "state", "city_name", "category", "search", "min_buyer_fit", "tier",
     "has_contact", "stage", "outcome", "reachable", "audience", "origin", "ingredient_user", "big", "source", "mailbox",
-    "quality", "persona",
+    "quality", "persona", "next_step",
 }
 BOOL_KEYS = {"reachable", "has_contact", "ingredient_user", "big"}
 INT_KEYS = {"min_buyer_fit"}

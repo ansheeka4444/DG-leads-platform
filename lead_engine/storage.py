@@ -697,13 +697,50 @@ def save_contact_evidence(lead_id, recovery_result):
 
     return saved
 
+# The next step of every lead in the customer funnel ("Today's actions").
+NEXT_STEPS = {
+    "reply": ("Replies waiting for an answer",
+              "They wrote back and nobody has acted since: call or WhatsApp today, then mark the outcome"),
+    "call": ("Call / WhatsApp: emails unanswered",
+             "Emailed 2+ times with no reply but there is a phone: a call or WhatsApp gets the answer"),
+    "email": ("Follow-up email due", "Emailed once, no reply yet and the follow-up date has come"),
+    "first_call": ("Hot leads to call first", "Hot, never contacted and only reachable by phone / WhatsApp"),
+}
+
+
+def next_step_sql(step, prefix="l."):
+    """SQL condition for one NEXT_STEPS bucket (the lead table is ``prefix``)."""
+    lead = f"{prefix}id"
+    out = f"(SELECT {{}} FROM lead_outreach n WHERE n.lead_id = {lead})"
+    phone = (f"(COALESCE({prefix}phone, '') <> '' OR COALESCE({prefix}whatsapp, '') <> '' "
+             f"OR COALESCE({out.format('n.contact_phone')}, '') <> '')")
+    emails = (f"(SELECT COUNT(*) FROM outreach_messages m WHERE m.lead_id = {lead} "
+              "AND m.channel = 'EMAIL' AND m.status = 'SENT')")
+    due = f"COALESCE({out.format('n.next_follow_up')}, '9999') <= date('now', 'localtime')"
+    stage = f"COALESCE({out.format('n.status')}, 'TO_APPROACH')"
+    open_outcome = f"COALESCE({out.format('n.outcome')}, '') NOT IN ('NOT_INTERESTED', 'CONVERTED')"
+    if step == "reply":
+        acted = (f"EXISTS (SELECT 1 FROM lead_activities a WHERE a.lead_id = {lead} "
+                 f"AND a.activity_type <> 'RESPONSE' AND a.created_at > {out.format('n.responded_at')})")
+        return f"({stage} = 'REVERTED' AND {open_outcome} AND NOT {acted})"
+    if step == "call":
+        return f"({stage} = 'APPROACHED' AND {due} AND {emails} >= 2 AND {phone})"
+    if step == "email":
+        mail = (f"(COALESCE({prefix}email, '') <> '' OR COALESCE({out.format('n.contact_email')}, '') <> '')")
+        return f"({stage} = 'APPROACHED' AND {due} AND {emails} < 2 AND {mail})"
+    if step == "first_call":
+        return (f"({stage} = 'TO_APPROACH' AND UPPER(COALESCE({prefix}buyer_fit_tier, '')) = 'HIGH' "
+                f"AND COALESCE({prefix}email, '') = '' AND {phone})")
+    raise ValueError(f"Unknown next step: {step}")
+
+
 def _build_filters(
     city=None, category=None, min_score=None,
     segment=None, state=None, city_name=None,
     search=None, min_buyer_fit=None, tier=None, has_contact=None,
     stage=None, outcome=None, reachable=None, audience=None, origin=None,
     ingredient_user=None, big=None, source=None, has_email=None, has_whatsapp=None, archived=None,
-    mailbox=None, quality=None, persona=None, prefix="",
+    mailbox=None, quality=None, persona=None, next_step=None, prefix="",
 ):
     """Shared WHERE-clause builder for listing, counting, exports and facets."""
     clauses = []
@@ -821,6 +858,9 @@ def _build_filters(
             "AND (COALESCE(o4.contact_phone, '') <> '' OR COALESCE(o4.contact_email, '') <> '')))"
         )
         clauses.append(reach if reachable else f"NOT {reach}")
+
+    if next_step in NEXT_STEPS:
+        clauses.append(next_step_sql(next_step, prefix or "contact_recovery."))
 
     if stage:
         clauses.append(

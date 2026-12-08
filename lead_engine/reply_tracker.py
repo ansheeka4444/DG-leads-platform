@@ -349,6 +349,12 @@ class AutoCheck:
                 except Exception:
                     pass
                 try:
+                    from .messaging import clear_resent_failures  # failed, then sent fine later
+
+                    clear_resent_failures()
+                except Exception:
+                    pass
+                try:
                     from .inbox_leads import sync  # website contact-form enquiries
 
                     sync(days=3)

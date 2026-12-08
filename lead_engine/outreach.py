@@ -108,9 +108,10 @@ def record_activity(
                     approach_count = approach_count + 1,
                     approached_at = COALESCE(approached_at, ?),
                     last_contacted_at = ?,
-                    -- never leave a contacted lead without a next step
+                    -- never leave a contacted lead without a next step; a new touch
+                    -- moves an older follow-up date on (a later date set by hand stays)
                     next_follow_up = CASE WHEN COALESCE(outcome, '') IN ('NOT_INTERESTED', 'CONVERTED') THEN next_follow_up
-                                          ELSE COALESCE(next_follow_up, ?) END,
+                                          ELSE MAX(COALESCE(next_follow_up, ''), ?) END,
                     updated_at = ?
                 WHERE lead_id = ?
                 """,

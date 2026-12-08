@@ -99,6 +99,37 @@ def log_message(lead_id, channel, audience, recipient, subject, body, status,
              datetime.now(timezone.utc).isoformat(), campaign_id, sender),
         )
         con.commit()
+    if status == "SENT" and channel == "EMAIL":
+        clear_resent_failures(lead_id)
+
+
+def clear_resent_failures(lead_id=None):
+    """Drop FAILED email entries whose lead + address was later emailed
+    successfully (a dropped connection, retried later): the lead got its email,
+    so the failure is only noise. Campaign failure counts are recounted.
+    -> how many entries were removed."""
+    init_storage()
+    where = "f.channel = 'EMAIL' AND f.status = 'FAILED' AND EXISTS (SELECT 1 FROM outreach_messages s " \
+            "WHERE s.lead_id = f.lead_id AND s.channel = 'EMAIL' AND s.status = 'SENT' " \
+            "AND LOWER(s.recipient) = LOWER(f.recipient))"
+    params = ()
+    if lead_id is not None:
+        where += " AND f.lead_id = ?"
+        params = (lead_id,)
+    with get_connection() as con:
+        rows = con.execute(f"SELECT f.id, f.campaign_id FROM outreach_messages f WHERE {where}", params).fetchall()
+        if not rows:
+            return 0
+        con.executemany("DELETE FROM outreach_messages WHERE id = ?", [(r["id"],) for r in rows])
+        for campaign_id in {r["campaign_id"] for r in rows if r["campaign_id"]}:
+            left = con.execute("SELECT COUNT(*) FROM outreach_messages WHERE campaign_id = ? AND channel = 'EMAIL' "
+                               "AND status = 'FAILED'", (campaign_id,)).fetchone()[0]
+            con.execute(
+                "UPDATE email_campaigns SET failed = ?, status = CASE WHEN status = 'FAILED' AND ? = 0 "
+                "THEN 'COMPLETED' ELSE status END WHERE id = ? AND UPPER(channel) = 'EMAIL'",
+                (left, left, campaign_id))
+        con.commit()
+    return len(rows)
 
 
 def build_lead_email(to, subject, body, audience):

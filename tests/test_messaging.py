@@ -210,3 +210,26 @@ def test_email_validation_and_missing_smtp_config(client, monkeypatch):
 def test_preview_renders_banner_url(client):
     html = client.post("/outreach/preview", json={"audience": "bakery", "body": "Hi\n\n- one\n- two"}).json()["html"]
     assert "/outreach/banner/bakery" in html and html.count("<li") == 2
+
+
+def test_a_failure_that_was_resent_is_cleared(tmp_path, monkeypatch):
+    from lead_engine import messaging, storage
+    from lead_engine.models import Lead
+
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "f.db")
+    storage.init_storage()
+    lead_id = storage.upsert_lead(Lead(business_name="Retry Bakers", city="Agra, Uttar Pradesh, India",
+                                       category="bakery", email="retry@bakers.example"))
+    with storage.get_connection() as con:
+        con.execute("INSERT INTO email_campaigns (id, name, status, failed, channel, created_at, updated_at) "
+                    "VALUES (7, 't', 'FAILED', 1, 'EMAIL', '2026-12-01', '2026-12-01')")
+        con.commit()
+    messaging.log_message(lead_id, "EMAIL", "bakery", "retry@bakers.example", "s", "b", "FAILED",
+                          error="timed out", campaign_id=7)
+    messaging.log_message(lead_id, "EMAIL", "bakery", "other@bakers.example", "s", "b", "FAILED", campaign_id=7)
+    messaging.log_message(lead_id, "EMAIL", "bakery", "Retry@Bakers.example", "s", "b", "SENT", campaign_id=8)
+    with storage.get_connection() as con:
+        left = con.execute("SELECT recipient FROM outreach_messages WHERE status = 'FAILED'").fetchall()
+        campaign = con.execute("SELECT failed, status FROM email_campaigns WHERE id = 7").fetchone()
+    assert [r[0] for r in left] == ["other@bakers.example"]  # never sent: the failure stays
+    assert tuple(campaign) == (1, "FAILED")

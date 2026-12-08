@@ -190,6 +190,8 @@ def lead_filters(
     persona: Optional[str] = Query(
         default=None, pattern=r"^[a-z_]{3,40}$",
         description="Consumer persona (Communication Kit), or start_here = the six Start-here personas"),
+    next_step: Optional[Literal["reply", "call", "email", "first_call"]] = Query(
+        default=None, description="Funnel next step: reply waiting, call/WhatsApp, follow-up email, first call"),
 ):
     """Optional segment / location / search filters shared by lead endpoints."""
     filters = {
@@ -212,6 +214,7 @@ def lead_filters(
         "mailbox": mailbox,
         "quality": quality,
         "persona": persona,
+        "next_step": next_step,
     }
     return {key: value for key, value in filters.items() if value is not None}
 

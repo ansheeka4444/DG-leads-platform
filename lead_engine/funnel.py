@@ -305,6 +305,15 @@ def funnel_report(days=30):
             },
         ]
 
+        from .storage import NEXT_STEPS, next_step_sql
+
+        next_steps = [
+            {"key": key, "label": label, "hint": hint,
+             "count": q(f"SELECT COUNT(*) FROM active_leads l WHERE {next_step_sql(key, 'l.')}")[0][0],
+             "href": f"/leads/?next_step={key}&stage=all&show=all&sort=priority"}
+            for key, (label, hint) in NEXT_STEPS.items()
+        ]
+
         next_follow_up = q(
             "SELECT MIN(next_follow_up) FROM lead_outreach WHERE next_follow_up >= ? "
             "AND COALESCE(outcome, '') NOT IN ('NOT_INTERESTED', 'CONVERTED')", (today,)
@@ -335,6 +344,7 @@ def funnel_report(days=30):
         "by_persona": by_persona,
         "by_state": by_state,
         "leaks": leaks,
+        "next_steps": next_steps,
         "follow_up_days": follow_up_days(),
         "next_follow_up": next_follow_up,
         "median_reply_days": median_days,
