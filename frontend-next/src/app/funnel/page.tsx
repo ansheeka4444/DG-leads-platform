@@ -134,7 +134,7 @@ export default function FunnelPage() {
   return (
     <div>
       <PageHeader
-        title="Funnel & traffic"
+        title="Customer funnel & traffic"
         description="How leads arrive, how far they get, where they drop out, and what to do next."
         actions={
           <div className="flex rounded-xl border border-border p-0.5" role="group" aria-label="Time range">

@@ -49,7 +49,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
   { href: "/personas/", label: "Personas", icon: Contact, match: (p) => p.startsWith("/personas") },
   { href: "/portfolio/", label: "Portfolio", icon: BriefcaseBusiness, match: (p) => p.startsWith("/portfolio"), badge: "followups" },
-  { href: "/funnel/", label: "Funnel & traffic", icon: Filter, match: (p) => p.startsWith("/funnel") },
+  { href: "/funnel/", label: "Customer funnel", icon: Filter, match: (p) => p.startsWith("/funnel") },
   {
     href: "/leads/?next_step=reply&stage=all&show=all&sort=priority",
     label: "Replies waiting",

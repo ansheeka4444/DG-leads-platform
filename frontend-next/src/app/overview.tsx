@@ -8,6 +8,7 @@ import { formatNumber, humanize, percent, SEGMENT_META } from "@/lib/format";
 import type { Segment } from "@/lib/types";
 import { JobCard } from "@/components/job-card";
 import { PersonaStrip } from "@/components/persona-strip";
+import { CustomerFunnel } from "@/components/customer-funnel";
 import { NextStepsCard } from "@/components/next-steps";
 import { LeadDrawer } from "@/components/lead-drawer";
 import { cn, FitMeter, PageHeader, SegmentBadge, StatCard } from "@/components/ui";
@@ -228,6 +229,10 @@ export function Overview() {
           tone="b2c"
           loading={facets.isPending}
         />
+      </div>
+
+      <div className="mt-5">
+        <CustomerFunnel />
       </div>
 
       <div className="mt-5">

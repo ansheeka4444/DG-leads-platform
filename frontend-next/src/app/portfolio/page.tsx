@@ -21,6 +21,7 @@ import type { ActivityType, Outcome, PortfolioSummary, Segment, Stage } from "@/
 import { ActivityChart } from "@/components/activity-chart";
 import { PersonaFunnelTable } from "@/components/persona-table";
 import { NextStepsCard } from "@/components/next-steps";
+import { CustomerFunnel } from "@/components/customer-funnel";
 import { LeadDrawer } from "@/components/lead-drawer";
 import { cn, EmptyState, PageHeader, ProgressBar, StatCard } from "@/components/ui";
 
@@ -218,6 +219,10 @@ export default function PortfolioPage() {
       />
 
       {error && <p className="mb-4 rounded-xl bg-hot-soft p-3 text-sm text-hot">{error.message}</p>}
+
+      <div className="mb-5">
+        <CustomerFunnel />
+      </div>
 
       <div className="mb-5">
         <NextStepsCard />
