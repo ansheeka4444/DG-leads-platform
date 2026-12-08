@@ -32,7 +32,7 @@ from . import email_cleanup, emailer, lead_quality, quickreply, whatsapp
 from .email_quality import check_many
 from .audiences import audience_label
 from .message_templates import get_template, resolve_banner
-from .messaging import build_lead_email, draft_for_lead, log_message, record_email_outcome
+from .messaging import build_lead_email, draft_for_lead, log_message, record_email_outcome, split_sign_off
 from .outreach import record_activity
 from .storage import INBOUND_SOURCES, count_leads, get_connection, get_lead_by_id, get_leads, init_storage
 
@@ -153,6 +153,25 @@ def _address_history(channel, mailbox=None):
     with get_connection() as con:
         rows = con.execute(sql + " GROUP BY LOWER(recipient)", params).fetchall()
     return {r["recipient"]: (r["n"], r["last"], r["sender"]) for r in rows}
+
+
+def _first_email(address, mailbox=None):
+    """The first delivered email to ``address`` (this mailbox's first, if it sent one):
+    the thread a follow-up belongs to -> {subject, provider_id} or None."""
+    with get_connection() as con:
+        for sql, params in (
+            ("AND COALESCE(sender, 'care') = ?", (address.lower(), mailbox)),
+            ("", (address.lower(),)),
+        ):
+            if mailbox is None and sql:
+                continue
+            row = con.execute(
+                "SELECT subject, provider_id FROM outreach_messages WHERE channel = 'EMAIL' "
+                "AND status IN ('SENT', 'DELIVERED', 'READ') AND LOWER(recipient) = ? "
+                f"{sql} ORDER BY created_at LIMIT 1", params).fetchone()
+            if row:
+                return {"subject": row["subject"], "provider_id": row["provider_id"]}
+    return None
 
 
 def _bounced_addresses():
@@ -658,12 +677,21 @@ class _EmailSender:
         draft = draft_for_lead(lead, sender_name=self.created_by)
         subject, body, audience = draft["email_subject"], draft["email_body"], draft["audience"]
         if follow_up:
-            subject = f"Following up: {subject}"
-            greeting, _, rest = body.partition("\n\n")
-            body = (f"{greeting}\n\nI'm following up on my earlier email in case it got buried in your inbox. "
-                    f"A short reply is enough and we will take it from there.\n\n{rest}")
+            # A short note in the first email's thread ("Re: ..."), not a second pitch.
+            first = _first_email(address, mailbox)
+            if first:
+                subject = first["subject"] or subject
+            greeting, sign_off = split_sign_off(body)
+            name = lead.get("business_name") or "your business"
+            body = (f"{greeting}\n\nBringing my note below back to the top of your inbox. "
+                    f"Shall we send our trade price list or a sample pack for {name}?\n\n"
+                    f"A one-word reply is enough: PRICE or SAMPLE.\n\n{sign_off}").rstrip()
+            message = emailer.build_reply_message(address, subject, body, first["provider_id"] if first else None)
+            subject = message["Subject"]
+        else:
+            message = build_lead_email(address, subject, body, audience)
         try:
-            result = self._mailer(mailbox).send(build_lead_email(address, subject, body, audience), lead_id=lead["id"])
+            result = self._mailer(mailbox).send(message, lead_id=lead["id"])
         except Exception as exc:
             log_message(lead["id"], "EMAIL", audience, address, subject, body, "FAILED",
                         error=str(exc)[:500], created_by=self.created_by, campaign_id=campaign_id, sender=mailbox)

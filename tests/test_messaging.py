@@ -98,8 +98,11 @@ def test_template_edit_and_reset(client):
     assert r.status_code == 200 and r.json()["customised"] is True
     draft = client.get(f"/leads/{client.ids['bakery']}/draft").json()
     assert draft["email_subject"] == "Hello Raj Bakery"
-    assert draft["email_body"] == "Dear Raj Bakery Team, custom bakery text {unknown}."
-    assert draft["whatsapp_body"] == "Hi Raj Bakery from Team Dhampur Green"
+    # The one-word reply offer (PRICE / SAMPLE) is added to every outreach message.
+    assert draft["email_body"] == ("Dear Raj Bakery Team, custom bakery text {unknown}.\n\n"
+                                   "Just reply PRICE for our trade price list, or SAMPLE and we will send you a sample pack.")
+    assert draft["whatsapp_body"] == ("Hi Raj Bakery from Team Dhampur Green\n\n"
+                                      "Reply PRICE for our trade price list or SAMPLE for a sample pack.")
 
     restored = client.delete("/outreach/templates/bakery").json()
     assert restored["customised"] is False
@@ -233,3 +236,37 @@ def test_a_failure_that_was_resent_is_cleared(tmp_path, monkeypatch):
         campaign = con.execute("SELECT failed, status FROM email_campaigns WHERE id = 7").fetchone()
     assert [r[0] for r in left] == ["other@bakers.example"]  # never sent: the failure stays
     assert tuple(campaign) == (1, "FAILED")
+
+
+def test_follow_up_is_a_short_note_in_the_first_thread(tmp_path, monkeypatch):
+    from lead_engine import campaigns, emailer, storage
+    from lead_engine.messaging import log_message
+    from lead_engine.models import Lead
+
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "t.db")
+    storage.init_storage()
+    from lead_engine.whatsapp_storage import init_whatsapp_storage
+
+    init_whatsapp_storage()
+    lead_id = storage.upsert_lead(Lead(business_name="Thread Bakers", city="Agra, Uttar Pradesh, India",
+                                       category="bakery", email="owner@threadbakers.example"))
+    log_message(lead_id, "EMAIL", "bakery", "owner@threadbakers.example", "Better sugar for better bakes",
+                "b", "SENT", provider_id="<first@dhampurgreen.com>", sender="care")
+    sent = []
+
+    class FakeMailer:
+        def send(self, msg, lead_id=None):
+            sent.append(msg)
+            return {"status": "MOCK", "provider_id": msg["Message-ID"]}
+
+    sender = campaigns._EmailSender.__new__(campaigns._EmailSender)
+    sender.created_by, sender._mailers = None, {}
+    monkeypatch.setattr(sender, "_mailer", lambda account: FakeMailer())
+    sender.send(storage.get_lead_by_id(lead_id), "owner@threadbakers.example", None, follow_up=True, mailbox="care")
+    msg = sent[0]
+    assert msg["Subject"] == "Re: Better sugar for better bakes"
+    assert msg["In-Reply-To"] == "<first@dhampurgreen.com>" and msg["References"] == "<first@dhampurgreen.com>"
+    text = msg.get_content()
+    assert "PRICE or SAMPLE" in text and "Thread Bakers" in text and "Warm regards" in text
+    assert not msg.is_multipart()  # plain note: no banner, no second pitch
+    assert emailer.build_reply_message("a@b.example", "Re: x", "t")["Subject"] == "Re: x"

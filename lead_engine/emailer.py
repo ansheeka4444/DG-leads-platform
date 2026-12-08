@@ -288,3 +288,23 @@ def disconnect_gmail(account=DEFAULT_ACCOUNT):
     if not any(email_settings(a)["password"] for a in ACCOUNTS):
         _write_env({"EMAIL_MODE": "mock"})
     return email_status(account)
+
+
+def build_reply_message(to, subject, text, in_reply_to=None):
+    """A short plain-text email in an existing thread ("Re: ..."): no banner,
+    so it reads like a personal note, and Gmail / Outlook show it under the
+    first email (In-Reply-To / References)."""
+    cfg = email_settings()
+    msg = EmailMessage()
+    msg["Subject"] = subject if subject.lower().startswith("re:") else f"Re: {subject}"
+    msg["From"] = formataddr((cfg["from_name"], cfg["from_email"]))
+    msg["To"] = to
+    if cfg["reply_to"]:
+        msg["Reply-To"] = cfg["reply_to"]
+    msg["Message-ID"] = make_msgid(domain=cfg["from_email"].split("@")[-1] or "dhampurgreen.com")
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = in_reply_to
+    msg["List-Unsubscribe"] = f"<mailto:{cfg['from_email']}?subject=unsubscribe>"
+    msg.set_content(text)
+    return msg
