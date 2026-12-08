@@ -59,6 +59,37 @@ def template_key_for(lead, audience=None):
     return lead.get("audience")
 
 
+# One-word reply offer: replying is the easiest step a buyer can take.
+CTA = "Just reply PRICE for our trade price list, or SAMPLE and we will send you a sample pack."
+CTA_WHATSAPP = "Reply PRICE for our trade price list or SAMPLE for a sample pack."
+_SIGN_OFF_MARKERS = ("Together, We Grow.", "Warm regards,", "Best regards,", "Regards,")
+
+
+def with_cta(body, line=CTA):
+    """Put the one-word reply offer above the sign-off (once)."""
+    if "reply price" in (body or "").lower():
+        return body
+    for marker in _SIGN_OFF_MARKERS:
+        at = body.find(marker)
+        if at > 0:
+            head = body[:at].rstrip()
+            before, _, last = head.rpartition("\n\n")
+            if before and re.search(r"reply to this (email|mail)|samples?\?", last, re.I):
+                head = before  # the template's own "Reply to this email / samples?" ask: replaced, not doubled
+            return f"{head}\n\n{line}\n\n{body[at:]}"
+    return f"{body.rstrip()}\n\n{line}"
+
+
+def split_sign_off(body):
+    """-> (greeting line, sign-off block) of an outreach email."""
+    greeting = body.split("\n\n", 1)[0]
+    for marker in _SIGN_OFF_MARKERS:
+        at = body.find(marker)
+        if at > 0:
+            return greeting, body[at:]
+    return greeting, ""
+
+
 def draft_for_lead(lead, audience=None, sender_name=None):
     """Template for the lead's persona (or business type), filled with its details."""
     template = get_template(template_key_for(lead, audience))
@@ -72,8 +103,8 @@ def draft_for_lead(lead, audience=None, sender_name=None):
         "audience_label": template["label"],
         "email_to": email_to if emailer.is_valid_email(email_to) else "",
         "email_subject": subject,
-        "email_body": email_body,
-        "whatsapp_body": fill(template["whatsapp_body"], values),
+        "email_body": with_cta(email_body),
+        "whatsapp_body": with_cta(fill(template["whatsapp_body"], values), CTA_WHATSAPP),
         "whatsapp_number": lead.get("whatsapp_number") or "",
         "banner_url": banner_url(template["audience"]),
         "persona": persona_for(lead),

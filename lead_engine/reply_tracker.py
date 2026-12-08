@@ -336,6 +336,12 @@ class AutoCheck:
                 except Exception:
                     pass  # never kill the thread
                 try:
+                    from .reply_intent import check as read_replies  # Interested / Not interested from the text
+
+                    read_replies()
+                except Exception:
+                    pass
+                try:
                     from .sent_mail import sync as sent_sync  # emails sent straight from Gmail
 
                     sent_sync()

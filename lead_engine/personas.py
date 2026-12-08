@@ -35,7 +35,8 @@ Dhampur Green · Unrefined since 1933
 Call / WhatsApp {company_phone} · {company_phone_2} · {company_email}"""
 
 _GREETING = "Dear {greeting_name},\n\nGreetings from Dhampur Green, unrefined since 1933.\n\n"
-_ASK = "\n\nMay we send samples and our trade price list? Reply to this email or call / WhatsApp {company_phone}.\n\n"
+_ASK = ("\n\nJust reply PRICE for our trade price list, or SAMPLE and we will send you a sample pack. "
+        "Prefer WhatsApp? {company_phone}.\n\n")
 
 
 def _email(hook, offer):
