@@ -47,6 +47,7 @@ const isLeads = (p: string) => p.startsWith("/leads");
 
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
+  { href: "/personas/", label: "Personas", icon: Contact, match: (p) => p.startsWith("/personas") },
   { href: "/portfolio/", label: "Portfolio", icon: BriefcaseBusiness, match: (p) => p.startsWith("/portfolio"), badge: "followups" },
   { href: "/funnel/", label: "Funnel & traffic", icon: Filter, match: (p) => p.startsWith("/funnel") },
   {
@@ -55,7 +56,6 @@ const NAV: NavItem[] = [
     icon: Inbox,
     match: (p, q) => isLeads(p) && q.get("next_step") === "reply",
   },
-  { href: "/personas/", label: "Personas", icon: Contact, match: (p) => p.startsWith("/personas") },
   { href: "/website/", label: "Website & search", icon: Globe2, match: (p) => p.startsWith("/website") },
   { href: "/people/", label: "Decision makers", icon: UserSearch, match: (p) => p.startsWith("/people") },
   {
