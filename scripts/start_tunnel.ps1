@@ -3,6 +3,13 @@
 # the dashboard are on. The link changes every time the tunnel restarts, so
 # the current one is written to ONLINE_LINK.txt (next to the project folder).
 # Login: DASHBOARD_PASSWORD in .env (the tunnel refuses to start without it).
+#
+#   start_tunnel.ps1          start once and print the link
+#   start_tunnel.ps1 -Watch   keep it alive: every 2 minutes, restart the tunnel
+#                             if Cloudflare dropped it (it does after a network
+#                             cut: "Tunnel not found") and write the new link
+
+param([switch]$Watch)
 
 $root = Split-Path -Parent $PSScriptRoot
 $tools = Join-Path (Split-Path -Parent $root) "tools"
@@ -18,24 +25,46 @@ if (-not (Test-Path $exe)) {
     New-Item -ItemType Directory -Force $tools | Out-Null
     Invoke-WebRequest "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile $exe -UseBasicParsing
 }
-if (Get-Process cloudflared -ErrorAction SilentlyContinue) {
-    Write-Host "Tunnel already running:"; Get-Content $linkFile -ErrorAction SilentlyContinue; exit 0
+
+function Test-TunnelDown {
+    if (-not (Get-Process cloudflared -ErrorAction SilentlyContinue)) { return $true }
+    if (-not (Test-Path $log)) { return $true }  # a tunnel started elsewhere: its health is unknown, restart
+    # The newest status line decides: a registered connection after an error means it recovered.
+    $last = Select-String -Path $log -Pattern "Registered tunnel connection|Tunnel not found" | Select-Object -Last 1
+    return [bool]($last -and $last.Line -match "Tunnel not found")
 }
 
-Remove-Item $log -ErrorAction SilentlyContinue
-# cloudflared prints the link on stderr ("--logfile" did not always write it).
-Start-Process -FilePath $exe -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000" -RedirectStandardError $log -WindowStyle Hidden
-$url = $null
-for ($n = 0; $n -lt 60 -and -not $url; $n++) {
+function Start-Tunnel {
+    Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false
     Start-Sleep -Seconds 1
-    if (Test-Path $log) {
-        $m = Select-String -Path $log -Pattern "https://[a-z0-9-]+\.trycloudflare\.com" | Select-Object -First 1
-        if ($m) { $url = $m.Matches[0].Value }
+    Remove-Item $log -ErrorAction SilentlyContinue
+    # cloudflared prints the link on stderr ("--logfile" did not always write it).
+    Start-Process -FilePath $exe -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000" -RedirectStandardError $log -WindowStyle Hidden
+    $url = $null
+    for ($n = 0; $n -lt 60 -and -not $url; $n++) {
+        Start-Sleep -Seconds 1
+        if (Test-Path $log) {
+            $m = Select-String -Path $log -Pattern "https://[a-z0-9-]+\.trycloudflare\.com" | Select-Object -First 1
+            if ($m) { $url = $m.Matches[0].Value }
+        }
+    }
+    if ($url) {
+        "$url/app/   (started $(Get-Date -Format 'dd MMM yyyy HH:mm'))" | Set-Content -Encoding utf8 $linkFile
+        Write-Host "Online link: $url/app/"
+    } else {
+        Write-Host "The tunnel did not give a link - check $log"
     }
 }
-if ($url) {
-    "$url/app/   (started $(Get-Date -Format 'dd MMM yyyy HH:mm'))" | Set-Content -Encoding utf8 $linkFile
-    Write-Host "Online link: $url/app/"
+
+if ($Watch) {
+    while ($true) {
+        if (Test-TunnelDown) { Start-Tunnel }
+        Start-Sleep -Seconds 120
+    }
+}
+
+if (Test-TunnelDown) {
+    Start-Tunnel
 } else {
-    Write-Host "The tunnel did not give a link - check $log"
+    Write-Host "Tunnel already running:"; Get-Content $linkFile -ErrorAction SilentlyContinue
 }
