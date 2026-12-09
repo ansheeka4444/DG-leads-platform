@@ -43,7 +43,7 @@ DELAY = 1.0
 LINK_WORDS = re.compile(r"vendor|supplier|procure|purchas|sourcing|business[\s_-]*enquir|business[\s_-]*inquir|"
                         r"partner|trade|distribut|b2b|institutional|bulk|contact", re.I)
 PORTAL_WORDS = re.compile(r"vendor[\s_-]*(registration|portal|onboard|enrol)|supplier[\s_-]*(registration|portal|"
-                          r"onboard|enrol)|become[\s_-]*a[\s_-]*(supplier|vendor)|srm|ariba|coupa|procurement[\s_-]*portal",
+                          r"onboard|enrol)|become[\s_-]*a[\s_-]*(supplier|vendor)|procurement[\s_-]*portal",
                           re.I)
 PURCHASE_EMAIL = re.compile(r"^(purchase|purchases|purchasing|procurement|proc|vendor|vendors|supplier|suppliers|"
                             r"sourcing|scm|supplychain|supply|buyer|buying|materials|commercial|rm\.?purchase|"
@@ -110,7 +110,10 @@ def scan_site(website):
             if target.startswith("mailto:"):
                 emails.setdefault(target[7:].split("?")[0].lower(), url)
                 continue
-            if PORTAL_WORDS.search(label) or PORTAL_WORDS.search(target):
+            host_t = urlparse(target).netloc.lower()
+            social = re.search(r"instagram|facebook|twitter|x\.com|linkedin|youtube|press|news|media", target, re.I)
+            if not social and (PORTAL_WORDS.search(label) or PORTAL_WORDS.search(urlparse(target).path)
+                               or host_t.endswith(("ariba.com", "coupahost.com"))):
                 portals.add(target)
             if _same_site(target, host) and (LINK_WORDS.search(label) or LINK_WORDS.search(target)) and target not in seen:
                 queue.append(target)
