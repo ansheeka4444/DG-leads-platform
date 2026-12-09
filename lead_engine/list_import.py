@@ -23,7 +23,7 @@ from .storage import REFRESH_COLUMNS, get_connection, init_storage, refresh_buye
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 20000
 SOURCES = ("IndiaMART", "JustDial", "TradeIndia", "Shopify customers", "Trade fair", "Company registry",
-           "Distributor", "Other")
+           "Distributor", "Big buyers", "Other")
 
 # Field -> header names (lower-case, punctuation removed) that mean it.
 HEADERS = {

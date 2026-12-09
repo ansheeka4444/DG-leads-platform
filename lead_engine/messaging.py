@@ -54,6 +54,10 @@ def template_key_for(lead, audience=None):
     else its business type (OUTREACH_PERSONAS=0 switches personas off)."""
     if is_template_key(audience):
         return audience
+    # Big buyers and factories are pitched as businesses (bulk supply, consistent
+    # lots, specs, trade pricing): a consumer persona does not speak to a purchase team.
+    if (lead.get("big_buyer") or lead.get("audience") == "manufacturers") and is_template_key(lead.get("audience")):
+        return lead["audience"]
     if os.getenv("OUTREACH_PERSONAS", "1").strip() != "0":
         return persona_for(lead)
     return lead.get("audience")

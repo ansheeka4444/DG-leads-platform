@@ -20,6 +20,7 @@ from collections import Counter
 from .scoring import FREE_MAIL_DOMAINS
 
 BIG_THRESHOLD = 40
+BIG_BUYERS_SOURCE = "Big buyers list"  # curated national food / FMCG / dairy / chain companies
 BIG_MIN_FIT = 35
 
 # Words that say nothing about the brand: a name made only of these
@@ -81,6 +82,9 @@ def size_for(row, branches):
     if quantity:
         score += 60
         reasons.append(f"Asked for {quantity.group(0)}: bulk order")
+    if ("source_name" in row.keys()) and row["source_name"] == BIG_BUYERS_SOURCE:
+        score += 60
+        reasons.append("National brand / large company (big-buyers list)")
     if branches >= 10:
         score += 60
     elif branches >= 5:
@@ -122,7 +126,7 @@ def size_for(row, branches):
 def update_size_scores(con):
     """Recompute branch_count / size_score / size_reasons for every lead."""
     rows = con.execute(
-        "SELECT id, business_name, category, email, website, review_count, notes FROM contact_recovery"
+        "SELECT id, business_name, category, email, website, review_count, notes, source_name FROM contact_recovery"
     ).fetchall()
     keys = {row["id"]: brand_key(row["business_name"]) for row in rows}
     counts = Counter(k for k in keys.values() if k)

@@ -225,3 +225,15 @@ def test_funnel_next_steps_and_follow_up_dates(db):
     record_activity(db, "NOTE", notes="Called, sending price list")
     assert storage.count_leads(next_step="reply") == 0  # acted on
     assert [s["key"] for s in funnel.funnel_report(30)["next_steps"]] == ["reply", "call", "email", "first_call"]
+
+
+def test_big_buyers_and_factories_get_the_business_pitch():
+    from lead_engine.messaging import template_key_for
+
+    shop = {"category": "bakery", "business_name": "Raj Bakery", "city": "Agra", "audience": "bakery", "persona": "home_baker"}
+    assert template_key_for(shop) == "home_baker"  # a shop: its consumer persona's pitch
+    assert template_key_for({**shop, "big_buyer": True}) == "bakery"  # a chain's purchase team: the business pitch
+    factory = {"category": "food_industry", "business_name": "Agro Foods", "audience": "manufacturers",
+               "persona": "clean_label_purist"}
+    assert template_key_for(factory) == "manufacturers"
+    assert template_key_for(factory, audience="home_baker") == "home_baker"  # a chosen template still wins
