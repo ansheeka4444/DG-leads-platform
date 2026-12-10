@@ -85,7 +85,7 @@ def status():
             "autofill": bool(store.get_setting("social_autofill", True))}
 
 
-GRAPH = "https://graph.facebook.com/v21.0"
+GRAPH = "https://graph.facebook.com/v27.0"
 
 
 def connect_meta(token):
