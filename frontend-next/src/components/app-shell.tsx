@@ -299,6 +299,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   useEffect(() => setOpen(false), [pathname]);
 
+  // Delight Foods Social Studio is a separate branded platform, not a section
+  // inside the Dhampur Green lead dashboard.
+  if (pathname.startsWith("/social")) return <>{children}</>;
+
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[260px_1fr]">
       <aside className="sticky top-0 hidden h-dvh border-r border-border bg-surface lg:block">
