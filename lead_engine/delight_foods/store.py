@@ -175,6 +175,14 @@ def list_lead_contacts(lead_id):
                 "ORDER BY (email IS NOT NULL AND email!='') DESC, rank DESC, id", (lead_id,))
 
 
+def sync_shopify_consent(emails):
+    active = {str(email).strip().lower() for email in emails if email}
+    with connect() as con:
+        con.execute("UPDATE leads SET consent=0, updated_at=? WHERE source='shopify_orders' AND consent!=0", (now(),))
+        con.executemany("UPDATE leads SET consent=1, updated_at=? WHERE source='shopify_orders' AND LOWER(email)=?",
+                        [(now(), email) for email in active])
+
+
 def log_activity(lead_id, channel, action, detail=""):
     stamp = now()
     with connect() as con:

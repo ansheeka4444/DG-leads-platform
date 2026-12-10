@@ -220,7 +220,7 @@ def import_upload(filename, data):
     if not rows:
         return {"added": 0, "kind": "empty"}
     keys = {k.lower() for k in rows[0]}
-    added, by_persona = 0, Counter()
+    added, updated, by_persona = 0, 0, Counter()
     if "lineitem name" in keys:  # Shopify orders export: one row per line item
         customers = defaultdict(lambda: {"items": [], "row": None})
         for r in rows:
@@ -243,7 +243,14 @@ def import_upload(filename, data):
             if store.add_lead(**lead):
                 added += 1
                 by_persona[lead["persona"]] += 1
-        return {"kind": "shopify_orders", "customers": len(customers), "added": added, "by_persona": dict(by_persona)}
+            else:
+                existing = store.one("SELECT id, source FROM leads WHERE external_id=?", (lead["external_id"],))
+                if existing and existing["source"] == "shopify_orders":
+                    store.update_lead(existing["id"], **{k: v for k, v in lead.items() if k != "external_id"})
+                    updated += 1
+                    by_persona[lead["persona"]] += 1
+        return {"kind": "shopify_orders", "customers": len(customers), "added": added,
+                "updated": updated, "by_persona": dict(by_persona)}
     for r in rows:  # any list of businesses or people
         name = _pick(r, "business name", "business", "company", "company name", "organisation", "organization", "name")
         phone = _first_phone(_pick(r, "phone", "mobile", "whatsapp", "contact number", "phone number"))
