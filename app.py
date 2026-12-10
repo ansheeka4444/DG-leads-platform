@@ -40,17 +40,21 @@ from lead_engine.whatsapp_storage import init_whatsapp_storage
 from lead_engine.outreach_routes import router as outreach_router
 from lead_engine.indiamart import AutoSync
 from lead_engine import campaigns, lead_quality
+from lead_engine.delight_foods import social as delight_social, personas as delight_personas, store as delight_store
+from fastapi import APIRouter
 
 
 _indiamart_sync = AutoSync()
 _reply_check = reply_tracker.AutoCheck()
 _email_auto = None  # set in lifespan
 _web_refresh = web_analytics.AutoRefresh()
+_delight_autopilot = delight_social.Autopilot()
 
 
 @asynccontextmanager
 async def lifespan(_app):
     init_storage()
+    delight_store.init()
     init_whatsapp_storage()
     campaigns.mark_interrupted()  # campaigns cut short by a restart
     discovery_state.mark_interrupted_jobs()  # discovery jobs too, or they block the buttons forever
@@ -77,11 +81,13 @@ async def lifespan(_app):
     _email_auto = AutoContinue()
     _email_auto.start()  # "keep sending every day" Email all
     _web_refresh.start()  # website / Google search data once the Google key is uploaded
+    _delight_autopilot.start()
     yield
     _indiamart_sync.stop()
     _reply_check.stop()
     _email_auto.stop()
     _web_refresh.stop()
+    _delight_autopilot.stop()
 
 
 app = FastAPI(
@@ -99,6 +105,72 @@ app.middleware("http")(auth.middleware)
 app.include_router(auth.router)
 app.include_router(whatsapp_router)
 app.include_router(outreach_router)
+
+
+@app.get("/delight/social/status")
+def delight_social_status():
+    return {**delight_social.status(), **delight_social.summary()}
+
+
+@app.get("/delight/social/calendar")
+def delight_social_calendar(days: int = Query(21, ge=1, le=60)):
+    return {"items": delight_social.calendar(days=days)}
+
+
+@app.get("/delight/social/personas")
+def delight_social_personas():
+    return {"items": [delight_personas.public(k) | {"key": k} for k in delight_personas.PERSONAS]}
+
+
+@app.post("/delight/social/plan")
+def delight_social_plan(days: int = Query(14, ge=1, le=60)):
+    try:
+        return {"created": delight_social.plan(days=days)}
+    except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.patch("/delight/social/posts/{post_id}")
+def delight_social_update(post_id: int, payload: dict):
+    try:
+        delight_social.update_post(post_id, caption=payload.get("caption"), status=payload.get("status"),
+                                   scheduled_at=payload.get("scheduled_at"))
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/delight/social/posts/{post_id}/regenerate")
+def delight_social_regenerate(post_id: int):
+    try:
+        delight_social.regenerate(post_id)
+        return {"ok": True}
+    except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/delight/social/settings")
+def delight_social_settings(payload: dict):
+    for key in ("social_autofill", "social_auto_approve"):
+        if key in payload:
+            delight_store.set_setting(key, bool(payload[key]))
+    return delight_social.status()
+
+
+@app.post("/delight/social/connect")
+def delight_social_connect(payload: dict):
+    try:
+        platform = payload.get("platform")
+        if platform == "meta":
+            return delight_social.connect_meta(payload.get("token", ""))
+        if platform == "pinterest":
+            return delight_social.connect_pinterest(payload.get("token", ""), payload.get("board", ""))
+        if platform == "linkedin":
+            delight_social.connect_linkedin(payload.get("token", ""), payload.get("org_id", ""))
+            return {"ok": True}
+        raise ValueError("Choose Meta, Pinterest or LinkedIn")
+    except Exception as exc:
+        raise HTTPException(400, str(exc))
 
 # Allows `next dev` (localhost:3000) and the hosted dashboard pages
 # (DASHBOARD_ORIGINS in .env, e.g. the Netlify site) to call this API.

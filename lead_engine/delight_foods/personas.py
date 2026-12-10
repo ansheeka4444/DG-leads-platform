@@ -35,7 +35,8 @@ PERSONAS = {
         "why": ["Regional specialities from the towns they are famous in", "Packed fresh after you order",
                 "Pan-India delivery with cash on delivery"],
         "match": r"petha|bikaneri|bhujia|nendran|sarkara|gongura|avakaya|aavakaya|ker.?sangri|gunda|mathura|peda|"
-                 r"kalakand|cuttack|kodubale|bhakarwadi|bakarwadi|sajappa|karigad|athana|ambiya|kair|lehsun",
+                 r"kalakand|cuttack|kodubale|bhakarwadi|bakarwadi|sajappa|karigad|athana|ambiya|kair|lehsun|murabba|sandige|"
+                 r"curd chillies|kabuli chana|makai papdi|angoori",
         "seo_title": "Regional Indian sweets & snacks online | Agra petha, Bikaneri bhujia, Kerala chips",
         "keywords": ["agra petha online", "bikaneri bhujia online", "kerala banana chips online", "rajasthani pickle online",
                      "regional sweets delivery india"],
@@ -74,7 +75,8 @@ PERSONAS = {
         "why": ["Combos ready to gift", "Sent fresh to order, delivered across India",
                 "Bulk and corporate orders handled by our team"],
         "match": r"kaju|katli|sohan|soan|laddu|ladoo|laddoo|peda|barfi|burfi|gujiya|patisa|combo|gift|plum cake|mithai|"
-                 r"sev badam|petha",
+                 r"sev badam|petha|angoori|chikki",
+        "exclude": r"cookie|rusk",
         "seo_title": "Order mithai & sweet gift boxes online | Kaju katli, laddus, petha | Delight Foods",
         "keywords": ["kaju katli online", "mithai gift box online", "diwali sweets online", "sweets delivery india",
                      "christmas plum cake online"],
@@ -113,7 +115,8 @@ PERSONAS = {
         "why": ["Baked and roasted options", "Made with millets, vegetables and jaggery",
                 "Sugar-free sweets range for every occasion"],
         "match": r"beetroot|broccoli|oats|palak|millet|ragi|nachni|nachini|jowar|roasted|baked|makhana|kimchi|sauerkraut|"
-                 r"sugar.?free|jaggery|gur |gur$|khajoor|anjeer|soya",
+                 r"sugar.?free|jaggery|gur |gur$|khajoor|anjeer|soya|chikki|makai",
+        "exclude": r"gujiya|ghee|paan|mukhwas|petha|saunf",
         "seo_title": "Baked & millet snacks, sugar-free sweets online | Delight Foods",
         "keywords": ["millet snacks online", "sugar free sweets online", "baked snacks online", "ragi rusk online",
                      "beetroot chips online"],
@@ -133,6 +136,7 @@ PERSONAS = {
         "why": ["10+ kinds of paan and mukhwas", "Combos to try them all",
                 "Pocket packs and family jars"],
         "match": r"paan|mukhwas|saunf|gulkand|aam papad|imli|hing tikiya|anardana|ram laddo|mouth fresh|churan",
+        "exclude": r"rusk|cookie",
         "seo_title": "Mukhwas & meetha paan online | Gur saunf, gulkand | Delight Foods",
         "keywords": ["mukhwas online", "meetha paan online", "gur saunf online", "gulkand online", "mouth freshener online"],
         "hashtags": ["#Mukhwas", "#MeethaPaan", "#AfterMeal", "#GurSaunf", "#Gulkand", "#DesiMouthFreshener"],
@@ -150,7 +154,8 @@ PERSONAS = {
         "sub": "Gobindobhog, Joha, Black, Matta and Jeerakasala rice, millet khichdi mixes, panch phoran and modak peeth.",
         "why": ["Heritage rice from Bengal, Assam, Manipur and Kerala", "Aged and aromatic varieties",
                 "Regional masalas to cook them the traditional way"],
-        "match": r"\brice\b|gobindobhog|joha|matta|jeerakasala|khichdi|pongal|panch phoran|modak|palm candy|salt",
+        "match": r"\brice\b|gobindobhog|joha|matta|jeerakasala|khichdi|pongal|panch phoran|modak|palm candy|pink salt",
+        "exclude": r"rice mix|biscuit|kodubale|sweet",
         "seo_title": "Buy Gobindobhog, Joha, Black & Matta rice online | Delight Foods",
         "keywords": ["gobindobhog rice online", "joha rice online", "black rice online", "matta rice online",
                      "jeerakasala rice online"],
@@ -171,6 +176,7 @@ PERSONAS = {
         "why": ["Hampers from ₹500 to ₹2,500 per person", "One order, delivered to every office or home address",
                 "Invoice for your company, bulk pricing from 25 boxes"],
         "match": r"combo|kaju|katli|paan|sohan|gift|laddu|ladoo|nut mix|peda",
+        "exclude": r"cookie|rusk|thokku|podi|masala\b",
         "seo_title": "Corporate Diwali gifts & mithai hampers | Bulk orders | Delight Foods",
         "keywords": ["corporate diwali gifts", "corporate gift hampers india", "bulk mithai order", "employee gifts food",
                      "client gift hamper"],
@@ -199,6 +205,7 @@ PERSONAS = {
         "why": ["Bulk mithai and return-gift boxes", "Paan and mukhwas counter packs",
                 "Delivery on the date, across India"],
         "match": r"kaju|katli|laddu|ladoo|petha|peda|paan|mukhwas|saunf|barfi|burfi|combo|soan",
+        "exclude": r"cookie|rusk|thokku|podi|masala\b|chips",
         "seo_title": "Wedding mithai boxes & return gifts in bulk | Delight Foods",
         "keywords": ["wedding mithai box bulk", "return gifts for wedding", "mukhwas for wedding", "bulk sweets order",
                      "shagun mithai box"],
@@ -227,6 +234,7 @@ PERSONAS = {
         "why": ["Counter jars and bulk refill packs", "Regional pickles and thokkus by the kilo",
                 "Trade pricing and regular supply"],
         "match": r"mukhwas|paan|saunf|thokku|pickle|achaar|achar|gongura|avakaya|podi|petha|rice",
+        "exclude": r"rusk|cookie|combo|\+",
         "seo_title": "Mukhwas, pickles & mithai for hotels and restaurants | Trade supply | Delight Foods",
         "keywords": ["mukhwas for restaurants bulk", "restaurant mouth freshener supplier", "bulk pickle supplier",
                      "hotel welcome sweets"],
@@ -255,6 +263,7 @@ PERSONAS = {
         "why": ["Regional bestsellers with steady repeat buying", "Trade margins and mixed-case orders",
                 "Shelf strips and tasting support"],
         "match": r"bhujia|petha|thokku|podi|banana chips|mukhwas|paan|murukku|rusk|pickle|chips",
+        "exclude": r"combo|\+",
         "seo_title": "Stock Delight Foods | Regional snacks, sweets & pickles for retailers",
         "keywords": ["regional snacks distributor", "namkeen wholesale supplier", "thokku wholesale", "mukhwas wholesale"],
         "hashtags": ["#RetailPartners", "#Distributors", "#FMCG", "#Kirana"],
@@ -279,6 +288,7 @@ PERSONAS = {
 for _slug, _p in PERSONAS.items():
     _p["slug"] = _slug
     _p["_rx"] = re.compile(_p["match"], re.I)
+    _p["_ex"] = re.compile(_p["exclude"], re.I) if _p.get("exclude") else None
 
 B2C = [k for k, v in PERSONAS.items() if v["type"] == "b2c"]
 B2B = [k for k, v in PERSONAS.items() if v["type"] == "b2b"]
@@ -303,16 +313,22 @@ def _haystack(product):
                      product["type"], " ".join(product["tags"])])
 
 
+def _fits(persona, product):
+    """Matches the persona's words, and its title has none of the persona's excluded words."""
+    if not persona["_rx"].search(_haystack(product)):
+        return False
+    return not (persona["_ex"] and persona["_ex"].search(product["title"]))
+
+
 def products_for(slug, limit=12, only_available=True):
     """Products that fit the persona, bestsellers and in-stock first."""
-    rx = PERSONAS[slug]["_rx"]
-    items = [p for p in catalog.products(only_available) if rx.search(_haystack(p))]
+    items = [p for p in catalog.products(only_available) if _fits(PERSONAS[slug], p)]
     items.sort(key=lambda p: (not p["available"], not p["bestseller"], not p["image"], -len(p["images"])))
     return items[:limit]
 
 
 def personas_for_product(product):
-    return [slug for slug, p in PERSONAS.items() if p["_rx"].search(_haystack(product))]
+    return [slug for slug, p in PERSONAS.items() if _fits(p, product)]
 
 
 def b2b_persona_for(category, business_name=""):

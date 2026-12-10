@@ -24,6 +24,7 @@ import {
   MapPin,
   Building,
   ShoppingBag,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
@@ -47,6 +48,7 @@ const isLeads = (p: string) => p.startsWith("/leads");
 
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, match: (p) => p === "/" },
+  { href: "/social/", label: "Delight Social Studio", icon: Share2, match: (p) => p.startsWith("/social") },
   { href: "/personas/", label: "Personas", icon: Contact, match: (p) => p.startsWith("/personas") },
   { href: "/portfolio/", label: "Portfolio", icon: BriefcaseBusiness, match: (p) => p.startsWith("/portfolio"), badge: "followups" },
   { href: "/funnel/", label: "Customer funnel", icon: Filter, match: (p) => p.startsWith("/funnel") },
