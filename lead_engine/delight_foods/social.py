@@ -43,7 +43,7 @@ PLATFORMS = {
     "linkedin": {"label": "LinkedIn Page", "auto": True, "times": ["10:00"], "days": [0, 2, 4], "audience": "b2b",
                  "tags": 4, "note": "Corporate gifting, HoReCa and retail partner posts."},
     "youtube": {"label": "YouTube Shorts", "auto": False, "times": ["18:00"], "days": [1, 5], "audience": "b2c",
-                "tags": 5, "note": "Script and shot list to film on a phone; upload by hand."},
+                "tags": 5, "note": "Connect the channel, attach a finished MP4, then publish approved Shorts at their scheduled time."},
     "whatsapp": {"label": "WhatsApp Status / broadcast", "auto": False, "times": ["09:00"], "days": "daily",
                  "audience": "b2c", "tags": 0, "note": "Copy to the Delight Foods WhatsApp Status or broadcast list."},
 }
