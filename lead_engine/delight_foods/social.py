@@ -72,6 +72,7 @@ def connected(platform):
         "instagram": bool(c.get("ig_user_id") and c.get("page_token")),
         "pinterest": bool(c.get("token") and c.get("board_id")),
         "linkedin": bool(c.get("token") and c.get("org_id")),
+        "youtube": bool(c.get("refresh_token") and c.get("channel_id")),
     }.get(platform, False)
 
 
