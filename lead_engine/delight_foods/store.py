@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 """
 
 STATUSES = ("new", "contacted", "replied", "interested", "won", "lost")
+DELIGHT_LEAD_SOURCES = ("landing_page", "shopify_orders", "social", "whatsapp", "manual")
 
 
 def now():
@@ -185,7 +186,7 @@ def log_activity(lead_id, channel, action, detail=""):
                         (stamp, stamp, lead_id))
 
 
-def list_leads(persona=None, status=None, kind=None, q=None, limit=200, offset=0):
+def list_leads(persona=None, status=None, kind=None, q=None, limit=200, offset=0, source_scope="all"):
     where, params = [], []
     for col, val in (("persona", persona), ("status", status), ("kind", kind)):
         if val:
@@ -194,6 +195,13 @@ def list_leads(persona=None, status=None, kind=None, q=None, limit=200, offset=0
     if q:
         where.append("(business_name LIKE ? OR contact_name LIKE ? OR city LIKE ? OR phone LIKE ? OR email LIKE ?)")
         params += [f"%{q}%"] * 5
+    if source_scope == "delight":
+        where.append(f"source IN ({','.join('?' for _ in DELIGHT_LEAD_SOURCES)})")
+        params.extend(DELIGHT_LEAD_SOURCES)
+    elif source_scope == "shopify":
+        where.append("source='shopify_orders'")
+    elif source_scope == "website":
+        where.append("source='landing_page'")
     clause = f"WHERE {' AND '.join(where)}" if where else ""
     total = one(f"SELECT COUNT(*) n FROM leads {clause}", params)["n"]
     items = rows(f"SELECT * FROM leads {clause} ORDER BY (source='landing_page') DESC, score DESC, id DESC "
