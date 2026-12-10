@@ -431,8 +431,11 @@ def publish(post_id):
         return post
     if claims_in(post["caption"]):
         raise ValueError("The caption has claim words; edit it first")
+    if post["platform"] not in PUBLISHERS:
+        raise ValueError(f"{PLATFORMS[post['platform']]['label']} is posted by hand: copy the caption, post it, "
+                         "then press 'Mark posted'")
     if not connected(post["platform"]):
-        raise ValueError(f"{PLATFORMS[post['platform']]['label']} is not connected")
+        raise ValueError(f"{PLATFORMS[post['platform']]['label']} is not connected (Connect tab)")
     try:
         remote_id, url = PUBLISHERS[post["platform"]](post)
     except Exception as exc:  # network / API errors are shown on the post

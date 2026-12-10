@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 COOKIE = "dg_session"
 MAX_AGE = 30 * 24 * 3600
 OPEN_PATHS = ("/login", "/logout", "/health", "/integrations/quickreply/webhook", "/favicon.ico")
-OPEN_PREFIXES = ("/outreach/banner/",)
+OPEN_PREFIXES = ("/outreach/banner/", "/delight/")  # Delight Foods public landing pages (team page is /delight-admin)
 
 router = APIRouter()
 
@@ -57,7 +57,9 @@ def valid_token(token):
 
 
 def is_open(path):
-    return path in OPEN_PATHS or path.startswith(OPEN_PREFIXES)
+    if path.startswith("/delight/social"):  # Delight social API (tokens, posting) stays behind the login
+        return False
+    return path in OPEN_PATHS or path == "/delight" or path.startswith(OPEN_PREFIXES)
 
 
 async def middleware(request: Request, call_next):

@@ -243,7 +243,8 @@ PERSONAS = {
             "Restaurants: the mukhwas at your billing counter is the last thing guests taste. Make it {product}.",
         ],
         "channels": ["linkedin", "facebook"],
-        "reach": ["restaurant", "cafe", "fast_food", "food_court", "hotel", "guest_house", "motel", "resort", "pub"],
+        "reach": ["restaurant", "cafe", "fast_food", "food_court", "hotel", "guest_house", "motel", "resort", "pub",
+                  "coffee", "tea"],
         "email_subject": "Billing-counter mukhwas and buffet pickles for {business_name} | Delight Foods",
         "email_hook": "The mukhwas at the billing counter is the last thing a guest tastes. We supply Calcutta and "
                       "Banarasi meetha paan, gur saunf and mukhwas in counter jars and refill packs, plus thokkus and "
@@ -272,7 +273,7 @@ PERSONAS = {
         ],
         "channels": ["linkedin", "facebook"],
         "reach": ["supermarket", "convenience", "department_store", "variety_store", "wholesale", "health_food",
-                  "spices", "confectionery", "general", "food", "dairy"],
+                  "spices", "confectionery", "general", "food", "dairy", "bakery", "pastry"],
         "email_subject": "Regional bestsellers for {business_name}'s shelves | Delight Foods",
         "email_hook": "Shoppers who have moved cities look for the snacks and pickles from home: Bikaneri bhujia, Agra "
                       "petha, Mylapore thokkus, Kerala banana chips, mukhwas. We supply them in mixed cases with trade margins.",

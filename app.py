@@ -48,6 +48,9 @@ _indiamart_sync = AutoSync()
 _reply_check = reply_tracker.AutoCheck()
 _email_auto = None  # set in lifespan
 _web_refresh = web_analytics.AutoRefresh()
+
+from lead_engine.delight_foods import admin as delight_admin, site as delight_site, social as delight_social, store as delight_store  # noqa: E402
+
 _delight_autopilot = delight_social.Autopilot()
 
 
@@ -105,6 +108,8 @@ app.middleware("http")(auth.middleware)
 app.include_router(auth.router)
 app.include_router(whatsapp_router)
 app.include_router(outreach_router)
+app.include_router(delight_site.router)   # /delight/...        public persona landing pages
+app.include_router(delight_admin.router)  # /delight-admin/...  Delight Foods team page (login)
 
 
 @app.get("/delight/social/status")

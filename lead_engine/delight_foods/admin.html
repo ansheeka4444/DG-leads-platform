@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delight Foods Leads</title>
+<link rel="icon" href="https://www.delightfoods.com/cdn/shop/files/delightfoods_logo.webp?v=1778316092&width=64">
+<style>
+:root{--pink:#B0125B;--pink-l:#FCE7F0;--ink:#241019;--muted:#6F5B65;--line:#EBDDE2;--bg:#FAF6F7;--card:#fff;--ok:#15803D;--ok-l:#DCFCE7;--warn:#B45309;--warn-l:#FEF3C7;--bad:#B91C1C;--bad-l:#FEE2E2;--info:#1D4ED8;--info-l:#DBEAFE}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--pink)}button{font:inherit}
+header{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.hd{display:flex;align-items:center;gap:16px;padding:10px 20px;max-width:1400px;margin:0 auto;flex-wrap:wrap}
+.hd img{height:30px}.hd h1{font-size:16px;margin:0;color:var(--muted);font-weight:600}
+.tabs{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.tabs button{border:0;background:none;padding:8px 14px;border-radius:999px;cursor:pointer;color:var(--muted);font-weight:600}
+.tabs button.on{background:var(--pink-l);color:var(--pink)}
+main{max-width:1400px;margin:0 auto;padding:20px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}.kpi span{color:var(--muted);font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;background:#FDFAFB;position:sticky;top:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover td{background:#FDF3F7}
+.btn{border:0;background:var(--pink);color:#fff;padding:8px 14px;border-radius:9px;cursor:pointer;font-weight:600;text-decoration:none;display:inline-flex;gap:6px;align-items:center}
+.btn:hover{filter:brightness(.92)}.btn.g{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}.btn.s{padding:5px 10px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:default}
+select,input,textarea{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+textarea{width:100%}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#F3ECEF;color:var(--muted);white-space:nowrap}
+.p-new{background:var(--info-l);color:var(--info)}.p-contacted{background:var(--warn-l);color:var(--warn)}.p-replied,.p-interested{background:var(--pink-l);color:var(--pink)}
+.p-won,.p-posted,.p-approved{background:var(--ok-l);color:var(--ok)}.p-lost,.p-failed{background:var(--bad-l);color:var(--bad)}.p-draft{background:#F3ECEF;color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.pc{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;border-top:4px solid var(--c)}
+.pc .imgs{display:flex;height:80px}.pc .imgs img{flex:1;min-width:0;object-fit:cover}
+.pc .bd{padding:12px 14px}.pc h3{margin:0 0 2px;font-size:15px}.pc .hl{font-weight:600;margin:6px 0}
+.share{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.post{display:grid;grid-template-columns:110px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.post img{width:110px;height:110px;object-fit:cover;border-radius:10px;background:#f3ecef}
+.post pre{white-space:pre-wrap;font:13px/1.45 system-ui;margin:6px 0;max-height:160px;overflow:auto;background:#FDFAFB;padding:8px;border-radius:8px}
+.day{font-weight:700;margin:18px 0 4px;color:var(--pink)}
+.plat{font-weight:700}
+.drawer{position:fixed;inset:0 0 0 auto;width:min(560px,100%);background:#fff;box-shadow:-10px 0 40px rgba(0,0,0,.15);z-index:50;overflow:auto;padding:20px;display:none}
+.drawer.on{display:block}.drawer pre{white-space:pre-wrap;font:13px/1.5 system-ui;background:#FDFAFB;padding:10px;border-radius:10px;border:1px solid var(--line)}
+.toast{position:fixed;bottom:20px;left:50%;translate:-50% 0;background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;z-index:60;display:none}
+.prio{font-size:11px;font-weight:700;text-transform:uppercase;padding:2px 8px;border-radius:6px}
+.prio.high{background:var(--bad-l);color:var(--bad)}.prio.medium{background:var(--warn-l);color:var(--warn)}.prio.low{background:var(--info-l);color:var(--info)}.prio.info{background:var(--ok-l);color:var(--ok)}
+.conn{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.conn .card{margin:0}
+.bar{height:8px;background:var(--pink-l);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pink)}
+@media(max-width:800px){.cols{grid-template-columns:1fr}.post{grid-template-columns:70px 1fr}.post img{width:70px;height:70px}main{padding:12px}td,th{padding:6px}}
+</style></head><body>
+<header><div class="hd">
+<img src="https://www.delightfoods.com/cdn/shop/files/delightfoods_logo.webp?v=1778316092&width=200" alt="Delight Foods">
+<h1>Lead engine</h1>
+<nav class="tabs" id="tabs">
+<button data-t="overview" class="on">Overview</button><button data-t="leads">Leads</button><button data-t="personas">Personas</button>
+<button data-t="social">Social autopilot</button><button data-t="audit">Website audit</button><button data-t="setup">Connect</button>
+</nav>
+<a class="btn g s" href="/delight/" target="_blank">Open website ↗</a><a class="btn g s" href="/app/">Dhampur dashboard</a>
+</div></header>
+<main id="view"></main>
+<aside class="drawer" id="drawer"></aside>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const API = "/delight-admin/api";
+let PERSONAS = {};
+const STATUSES = ["new","contacted","replied","interested","won","lost"];
+const PLAT = {instagram:"Instagram",facebook:"Facebook",pinterest:"Pinterest",linkedin:"LinkedIn",youtube:"YouTube Shorts",whatsapp:"WhatsApp"};
+const PCOL = {instagram:"#C13584",facebook:"#1877F2",pinterest:"#E60023",linkedin:"#0A66C2",youtube:"#FF0000",whatsapp:"#25D366"};
+
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, {headers: opts.body && !(opts.body instanceof FormData) ? {"Content-Type":"application/json"} : {}, ...opts});
+  if (r.status === 401) { location.href = "/login?next=/delight-admin/"; return; }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 3500); }
+const pill = s => `<span class="pill p-${esc(s)}">${esc(s)}</span>`;
+const plabel = s => PERSONAS[s]?.label || s || "-";
+const pdot = s => `<span class="dot" style="background:${PERSONAS[s]?.color || '#999'}"></span>`;
+const fmtDate = s => s ? new Date(s).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}) : "";
+function copy(text) { navigator.clipboard.writeText(text).then(() => toast("Copied")); }
+
+// ---------------------------------------------------------------- overview
+async function overview() {
+  const d = await api("/overview");
+  const t = d.traffic.totals;
+  const byP = d.personas.reduce((a, r) => (a[r.persona] = (a[r.persona] || 0) + r.total, a), {});
+  const maxP = Math.max(1, ...Object.values(byP));
+  $("#view").innerHTML = `
+  <div class="kpis">
+    <div class="kpi"><b>${d.leads_total.toLocaleString("en-IN")}</b><span>Leads, all personas</span></div>
+    <div class="kpi"><b>${t.view}</b><span>Website visits · ${d.traffic.visitors} people · 30 days</span></div>
+    <div class="kpi"><b>${t.click}</b><span>Clicks to delightfoods.com</span></div>
+    <div class="kpi"><b>${t.enquiry}</b><span>Form enquiries</span></div>
+    <div class="kpi"><b>${t.whatsapp}</b><span>WhatsApp chats started</span></div>
+    <div class="kpi"><b>${d.catalog.in_stock}</b><span>Products in stock · synced ${fmtDate(d.catalog.fetched_at)}</span></div>
+  </div>
+  <div class="cols">
+    <div class="card"><h2>Leads by persona</h2><table>${Object.entries(byP).sort((a,b)=>b[1]-a[1]).map(([p,n]) =>
+      `<tr class="click" onclick="go('leads',{persona:'${p}'})"><td style="width:45%">${pdot(p)}${esc(plabel(p))}</td><td><div class="bar"><i style="width:${100*n/maxP}%"></i></div></td><td class="n">${n.toLocaleString("en-IN")}</td></tr>`).join("") ||
+      `<tr><td class="muted">No leads yet. Go to Leads → "Pull from Dhampur engine".</td></tr>`}</table></div>
+    <div class="card"><h2>Where visitors come from (30 days)</h2><table><tr><th>Source</th><th class="n">Visits</th><th class="n">Store clicks</th><th class="n">Enquiries</th></tr>
+      ${d.traffic.by_source.map(r => `<tr><td>${esc(r.source)}</td><td class="n">${r.views}</td><td class="n">${r.clicks}</td><td class="n">${r.enquiries}</td></tr>`).join("") || `<tr><td colspan=4 class="muted">No visits yet. Share the persona links from the Personas tab.</td></tr>`}</table></div>
+  </div>
+  <div class="cols">
+    <div class="card"><h2>Newest website enquiries</h2><table>${d.new_web_leads.map(l => `<tr class="click" onclick="openLead(${l.id})"><td>${pdot(l.persona)}<b>${esc(l.business_name || l.contact_name)}</b><div class="small muted">${esc(l.city)} · ${esc(l.quantity || l.message || "")}</div></td><td>${pill(l.status)}</td><td class="small muted">${fmtDate(l.created_at)}</td></tr>`).join("") || `<tr><td class="muted">None yet.</td></tr>`}</table></div>
+    <div class="card"><h2>Next social posts</h2><table>${d.next_posts.map(p => `<tr><td><span class="plat" style="color:${PCOL[p.platform]}">${PLAT[p.platform]}</span><div class="small muted">${esc(plabel(p.persona))}</div></td><td>${pill(p.status)}</td><td class="small muted">${fmtDate(p.scheduled_at)}</td></tr>`).join("") || `<tr><td class="muted">Calendar empty: Social autopilot → Plan 2 weeks.</td></tr>`}</table>
+    <p><button class="btn g s" onclick="go('social')">Open calendar</button></p></div>
+  </div>
+  <div class="card"><h2>Products clicked most</h2><table>${d.traffic.top_products.map(r => `<tr><td>${esc(r.product)}</td><td class="n">${r.clicks}</td></tr>`).join("") || `<tr><td class="muted">No clicks yet.</td></tr>`}</table></div>`;
+}
+
+// ---------------------------------------------------------------- leads
+let LQ = {persona:"", status:"", kind:"", q:"", offset:0};
+async function leads(params) {
+  if (params) LQ = {...LQ, offset:0, ...params};
+  const qs = new URLSearchParams(Object.entries(LQ).filter(([,v]) => v !== "" && v != null));
+  const d = await api("/leads?" + qs);
+  const opts = (list, cur, lab) => list.map(v => `<option value="${v}" ${v===cur?"selected":""}>${esc(lab ? lab(v) : v)}</option>`).join("");
+  $("#view").innerHTML = `
+  <div class="card"><div class="row">
+    <select id="fp"><option value="">All personas</option>${opts(Object.keys(PERSONAS), LQ.persona, plabel)}</select>
+    <select id="fs"><option value="">Any status</option>${opts(STATUSES, LQ.status)}</select>
+    <select id="fk"><option value="">B2B + shoppers</option><option value="b2b" ${LQ.kind==="b2b"?"selected":""}>Businesses (B2B)</option><option value="b2c" ${LQ.kind==="b2c"?"selected":""}>Shoppers (B2C)</option></select>
+    <input id="fq" placeholder="Search name, city, phone" value="${esc(LQ.q)}">
+    <span class="sp"></span>
+    <button class="btn g" id="pull">Pull from Dhampur engine</button>
+    <label class="btn g">Upload list / Shopify orders<input type="file" id="up" accept=".csv,.xlsx" hidden></label>
+    <a class="btn g" href="${API}/leads.csv?${qs}">Export CSV</a>
+  </div>
+  <p class="small muted">${d.total.toLocaleString("en-IN")} leads · website enquiries first, then by score. Click a lead for its persona pitch on WhatsApp or email.</p>
+  <div style="overflow:auto"><table><tr><th>Business / person</th><th>Persona</th><th>City</th><th>Contact</th><th>Source</th><th>Status</th><th class="n">Score</th></tr>
+  ${d.items.map(l => `<tr class="click" onclick="openLead(${l.id})"><td><b>${esc(l.business_name || l.contact_name || "-")}</b><div class="small muted">${esc(l.category || l.quantity || "")}</div></td>
+  <td>${pdot(l.persona)}${esc(plabel(l.persona))}</td><td>${esc(l.city)}</td><td class="small">${esc(l.phone || "")}<br>${esc(l.email || "")}</td>
+  <td class="small">${esc((l.source||"").replace("_"," "))}${l.utm_source ? " · " + esc(l.utm_source) : ""}</td><td>${pill(l.status)}</td><td class="n">${l.score}</td></tr>`).join("")}
+  </table></div>
+  <div class="row" style="margin-top:10px"><button class="btn g s" ${LQ.offset?"":"disabled"} onclick="leads({offset:${Math.max(0,LQ.offset-50)}})">← Prev</button>
+  <span class="small muted">${LQ.offset+1}–${Math.min(LQ.offset+50,d.total)}</span>
+  <button class="btn g s" ${LQ.offset+50<d.total?"":"disabled"} onclick="leads({offset:${LQ.offset+50}})">Next →</button></div></div>`;
+  $("#fp").onchange = e => leads({persona:e.target.value});
+  $("#fs").onchange = e => leads({status:e.target.value});
+  $("#fk").onchange = e => leads({kind:e.target.value});
+  $("#fq").onkeydown = e => { if (e.key === "Enter") leads({q:e.target.value}); };
+  $("#pull").onclick = async e => { e.target.disabled = true; e.target.textContent = "Pulling…";
+    try { const r = await api("/pull-dhampur", {method:"POST"}); toast(`${r.added} new leads added`); leads(); }
+    catch (err) { toast(err.message); e.target.disabled = false; } };
+  $("#up").onchange = async e => { const fd = new FormData(); fd.append("file", e.target.files[0]);
+    try { const r = await api("/import", {method:"POST", body:fd}); toast(`${r.added} leads added (${r.kind})`); leads(); } catch (err) { toast(err.message); } };
+}
+
+async function openLead(id) {
+  const d = await api("/leads/" + id), l = d.lead, m = d.messages;
+  const dr = $("#drawer");
+  dr.innerHTML = `<div class="row"><h2 style="margin:0">${esc(l.business_name || l.contact_name)}</h2><span class="sp"></span><button class="btn g s" onclick="$('#drawer').classList.remove('on')">Close</button></div>
+  <p class="muted">${esc(l.contact_name || "")} · ${esc(l.city || "")} · ${esc(l.category || l.kind)} · from ${esc(l.source)}${l.utm_source ? " / " + esc(l.utm_source) : ""}</p>
+  ${l.quantity || l.occasion || l.message ? `<p><b>Asked for:</b> ${esc([l.quantity, l.occasion, l.message].filter(Boolean).join(" · "))}</p>` : ""}
+  <div class="row"><label>Persona <select id="lp">${Object.keys(PERSONAS).map(p => `<option value="${p}" ${p===l.persona?"selected":""}>${esc(plabel(p))}</option>`).join("")}</select></label>
+  <label>Status <select id="ls">${STATUSES.map(s => `<option ${s===l.status?"selected":""}>${s}</option>`).join("")}</select></label></div>
+  <h3>WhatsApp</h3><pre>${esc(m.whatsapp)}</pre>
+  <div class="row">${m.whatsapp_link ? `<a class="btn" target="_blank" href="${esc(m.whatsapp_link)}" onclick="logA(${id},'whatsapp','opened_whatsapp')">Open WhatsApp</a>` : `<span class="muted">No phone</span>`}<button class="btn g" onclick="copy(${esc(JSON.stringify(m.whatsapp))})">Copy</button></div>
+  <h3>Email</h3><p><b>${esc(m.subject)}</b></p><pre>${esc(m.email)}</pre>
+  <div class="row">${l.email ? `<button class="btn" id="send">Send from Delight mailbox</button><a class="btn g" target="_blank" href="${esc(m.gmail_link)}" onclick="logA(${id},'email','opened_email')">Open in Gmail</a>` : `<span class="muted">No email</span>`}</div>
+  <h3>Notes</h3><textarea id="ln" rows="3">${esc(l.notes || "")}</textarea><p><button class="btn g s" id="savenote">Save note</button></p>
+  <h3>History</h3>${d.activities.map(a => `<div class="small"><b>${esc(a.channel)}</b> ${esc(a.action)} ${esc(a.detail)} <span class="muted">${fmtDate(a.created_at)}</span></div>`).join("") || `<p class="muted small">Nothing yet.</p>`}`;
+  dr.classList.add("on");
+  const patch = body => api("/leads/" + id, {method:"PATCH", body: JSON.stringify(body)}).then(() => toast("Saved"));
+  $("#lp").onchange = e => patch({persona:e.target.value}).then(() => openLead(id));
+  $("#ls").onchange = e => patch({status:e.target.value});
+  $("#savenote").onclick = () => patch({notes: $("#ln").value});
+  if ($("#send")) $("#send").onclick = async e => { e.target.disabled = true; try { await api(`/leads/${id}/email`, {method:"POST"}); toast("Email sent"); openLead(id); } catch (err) { toast(err.message); e.target.disabled = false; } };
+}
+function logA(id, channel, action) { api(`/leads/${id}/log`, {method:"POST", body: JSON.stringify({channel, action})}); }
+
+// ---------------------------------------------------------------- personas
+async function personas() {
+  const d = await api("/personas");
+  const origin = location.origin;
+  const card = p => `<div class="pc" style="--c:${p.color}"><div class="imgs">${p.picks.map(x => `<img src="${esc(x.image)}" alt="">`).join("")}</div><div class="bd">
+    <div class="row"><h3>${esc(p.label)}</h3><span class="pill">${p.type === "b2b" ? "Business" : "Shopper"}</span></div>
+    <div class="small muted">${esc(p.who)}</div><div class="hl">${esc(p.headline)}</div>
+    <div class="small">${p.product_count} matching products · <a href="#" onclick="go('leads',{persona:'${p.slug}'});return false">${(p.leads.total||0).toLocaleString("en-IN")} leads</a>${p.leads.from_web ? ` · ${p.leads.from_web} from website` : ""}</div>
+    <div class="small muted" style="margin-top:6px">${p.hashtags.join(" ")}</div>
+    <div class="share"><a class="btn s" target="_blank" href="/delight/p/${p.slug}">Open page</a>
+    ${Object.entries(p.share).map(([k,u]) => `<button class="btn g s" onclick="copy('${origin}${u}')">Copy ${k} link</button>`).join("")}</div></div></div>`;
+  $("#view").innerHTML = `<div class="card"><h2>Shoppers (B2C): bring traffic to delightfoods.com</h2><div class="pgrid">${d.items.filter(p=>p.type==="b2c").map(card).join("")}</div></div>
+  <div class="card"><h2>Businesses (B2B): the leads the team follows up</h2><div class="pgrid">${d.items.filter(p=>p.type==="b2b").map(card).join("")}</div></div>
+  <p class="small muted">Each link carries utm_source, so the Overview and Google Analytics show which platform brought the visit. Link-in-bio page for Instagram: <a href="/delight/links" target="_blank">/delight/links</a></p>`;
+}
+
+// ---------------------------------------------------------------- social
+async function socialView() {
+  const [st, cal] = await Promise.all([api("/social/status"), api("/social/calendar?days=21")]);
+  const days = {};
+  cal.items.forEach(p => (days[p.scheduled_at.slice(0,10)] ||= []).push(p));
+  const conn = st.platforms.map(p => `<span class="pill ${p.connected ? "p-posted" : ""}" title="${esc(p.note)}">${PLAT[p.platform]}: ${p.auto ? (p.connected ? "auto-posting" : "not connected") : "manual"}</span>`).join(" ");
+  $("#view").innerHTML = `<div class="card"><div class="row"><h2 style="margin:0">Social autopilot</h2><span class="sp"></span>
+    <button class="btn" id="plan">Plan next 2 weeks</button><button class="btn g" id="appr">Approve next 7 days</button></div>
+    <p>${conn}</p>
+    <div class="row small"><label><input type="checkbox" id="aa" ${st.auto_approve?"checked":""}> Auto-approve new posts (they go out without review)</label>
+    <label><input type="checkbox" id="af" ${st.autofill?"checked":""}> Keep the calendar filled 2 weeks ahead, every day</label></div>
+    <p class="small muted">Approved posts go out by themselves at their time on connected platforms (checked every 5 minutes). Not connected or manual (YouTube, WhatsApp): copy the caption, download the photo, post, then press "Mark posted". Connect accounts in the Connect tab.</p></div>
+  <div class="card">${Object.keys(days).length ? Object.entries(days).map(([day, posts]) => `<div class="day">${new Date(day).toLocaleDateString("en-IN",{weekday:"long", day:"numeric", month:"long"})}</div>` +
+    posts.map(p => `<div class="post" id="post${p.id}"><a href="${esc(p.image_url)}" target="_blank" title="Open photo to download"><img src="${esc(p.image_url)}" alt="" loading="lazy"></a><div>
+    <div class="row"><span class="plat" style="color:${PCOL[p.platform]}">${PLAT[p.platform]}</span><span class="small muted">${p.scheduled_at.slice(11,16)} · ${pdot(p.persona)}${esc(p.persona_label)} · ${esc(p.product_title)}</span>${pill(p.status)}
+    ${p.remote_url ? `<a class="small" href="${esc(p.remote_url)}" target="_blank">view post ↗</a>` : ""}</div>
+    ${p.error ? `<div class="small" style="color:var(--bad)">${esc(p.error)}</div>` : ""}
+    ${p.platform !== "instagram" && p.platform !== "whatsapp" ? `<div class="small"><b>${esc(p.title)}</b></div>` : ""}
+    <pre contenteditable="${p.status!=="posted"}" data-id="${p.id}">${esc(p.caption)}</pre>
+    <div class="row">${p.status !== "posted" ? `
+      ${p.status === "draft" ? `<button class="btn s" onclick="setPost(${p.id},'approved')">Approve</button>` : `<button class="btn g s" onclick="setPost(${p.id},'draft')">Back to draft</button>`}
+      <button class="btn g s" onclick="saveCap(${p.id})">Save edit</button>
+      <button class="btn g s" onclick="regen(${p.id})">New product</button>
+      <button class="btn g s" onclick="copy($('#post${p.id} pre').innerText)">Copy caption</button>
+      ${["instagram","facebook","pinterest","linkedin"].includes(p.platform) ? `<button class="btn g s" onclick="pub(${p.id})">Post now</button>` : ""}
+      <button class="btn g s" onclick="setPost(${p.id},'posted')">Mark posted</button>
+      <button class="btn g s" onclick="setPost(${p.id},'skipped')">Skip</button>` : `<span class="small muted">Posted ${fmtDate(p.posted_at)}</span>`}</div></div></div>`).join("")).join("")
+    : `<p class="muted">No posts planned yet. Press "Plan next 2 weeks".</p>`}</div>`;
+  $("#plan").onclick = async () => { const r = await api("/social/plan", {method:"POST", body: JSON.stringify({days:14})}); toast(`${r.created} posts planned`); socialView(); };
+  $("#appr").onclick = async () => { const r = await api("/social/approve-all", {method:"POST"}); toast(`${r.approved} posts approved`); socialView(); };
+  $("#aa").onchange = e => api("/social/settings", {method:"POST", body: JSON.stringify({auto_approve:e.target.checked})}).then(() => toast("Saved"));
+  $("#af").onchange = e => api("/social/settings", {method:"POST", body: JSON.stringify({autofill:e.target.checked})}).then(() => toast("Saved"));
+}
+async function setPost(id, status) { try { await api("/social/posts/" + id, {method:"PATCH", body: JSON.stringify({status})}); socialView(); } catch (e) { toast(e.message); } }
+async function saveCap(id) { try { await api("/social/posts/" + id, {method:"PATCH", body: JSON.stringify({caption: $(`#post${id} pre`).innerText})}); toast("Saved"); socialView(); } catch (e) { toast(e.message); } }
+async function regen(id) { try { await api(`/social/posts/${id}/regenerate`, {method:"POST"}); socialView(); } catch (e) { toast(e.message); } }
+async function pub(id) { toast("Posting…"); try { await api(`/social/posts/${id}/publish`, {method:"POST"}); toast("Posted"); } catch (e) { toast(e.message); } socialView(); }
+
+// ---------------------------------------------------------------- audit
+async function auditView() {
+  $("#view").innerHTML = `<div class="card"><p class="muted">Checking delightfoods.com…</p></div>`;
+  const d = await api("/audit");
+  $("#view").innerHTML = `<div class="card"><h2>What to fix on delightfoods.com (Shopify admin)</h2>
+  <p class="small muted">Live checks of the home page and a product page, plus findings from the full crawl. High first.</p>
+  <table><tr><th>Priority</th><th>Area</th><th>What we found</th><th>What to change</th></tr>
+  ${d.items.map(i => `<tr><td><span class="prio ${i.priority}">${i.priority}</span></td><td>${esc(i.area)}</td><td>${esc(i.issue)}</td><td>${esc(i.fix)}</td></tr>`).join("")}</table></div>`;
+}
+
+// ---------------------------------------------------------------- setup
+async function setup() {
+  const [st, ov] = await Promise.all([api("/social/status"), api("/overview")]);
+  const s = Object.fromEntries(st.platforms.map(p => [p.platform, p]));
+  const state = p => s[p].connected ? `<span class="pill p-posted">Connected ${esc(s[p].account)}</span> <button class="btn g s" onclick="disc('${p}')">Disconnect</button>` : `<span class="pill">Not connected</span>`;
+  $("#view").innerHTML = `<div class="conn">
+  <div class="card"><h2>Instagram + Facebook</h2><p>${state("facebook")} ${state("instagram")}</p>
+    <ol class="small"><li>Instagram app → Settings → Account type: <b>Business</b>, linked to the <b>Delight Foods India</b> Facebook Page.</li>
+    <li>Open <a href="https://developers.facebook.com/tools/explorer/" target="_blank">Graph API Explorer</a> (logged in as a Page admin), pick your app, add permissions <code>pages_show_list, pages_manage_posts, pages_read_engagement, instagram_basic, instagram_content_publish, business_management</code>, Generate token.</li>
+    <li>Paste it here. We find the Page and Instagram account ourselves.</li></ol>
+    <input id="mt" placeholder="Meta access token" style="width:100%"><p><button class="btn" onclick="conn('meta','mt')">Connect</button></p></div>
+  <div class="card"><h2>Pinterest</h2><p>${state("pinterest")}</p>
+    <ol class="small"><li>Create a free Pinterest <b>business</b> account and a board, e.g. "Delight Foods".</li>
+    <li><a href="https://developers.pinterest.com/apps/" target="_blank">developers.pinterest.com</a> → your app → generate an access token with <code>boards:read, pins:write</code>.</li></ol>
+    <input id="pt" placeholder="Pinterest access token" style="width:100%"><input id="pb" placeholder="Board name (optional)" style="width:100%;margin-top:6px">
+    <p><button class="btn" onclick="conn('pinterest','pt','pb')">Connect</button></p></div>
+  <div class="card"><h2>LinkedIn Company Page</h2><p>${state("linkedin")}</p>
+    <ol class="small"><li>Create the Delight Foods Company Page (none exists yet).</li>
+    <li>In a LinkedIn developer app with "Community Management API", create a token with <code>w_organization_social</code>.</li>
+    <li>The Page ID is the number in linkedin.com/company/<b>12345678</b>/admin.</li></ol>
+    <input id="lt" placeholder="LinkedIn access token" style="width:100%"><input id="lo" placeholder="Company Page ID" style="width:100%;margin-top:6px">
+    <p><button class="btn" onclick="conn('linkedin','lt','lo')">Connect</button></p></div>
+  <div class="card"><h2>YouTube Shorts and WhatsApp</h2><p class="small">The calendar writes a shot list and script for 2 Shorts a week and a daily WhatsApp Status or broadcast text. Film and post them by hand, then press "Mark posted". WhatsApp to leads opens on this PC's WhatsApp Web: log in with the Delight Foods number (${esc("+91 88614 16154")}) in a separate Chrome profile so messages go from Delight, not Dhampur.</p></div>
+  <div class="card"><h2>Delight Foods mailbox (email outreach)</h2><p>${ov.smtp ? `<span class="pill p-posted">Connected</span>` : `<span class="pill">Not connected</span>`}</p>
+    <p class="small">Add to the .env file: <code>DELIGHT_SMTP_USERNAME</code> (e.g. support@delightfoods.com) and <code>DELIGHT_SMTP_PASSWORD</code> (Google App Password), then restart. Until then "Open in Gmail" prepares each email.</p></div>
+  <div class="card"><h2>Fixed web address</h2><p class="small">${ov.public_url ? `Landing pages are at <b>${esc(ov.public_url)}/delight/</b>.` : `The landing pages run on this PC and the free tunnel link changes after a restart, so social posts link straight to delightfoods.com (stable). For a fixed address such as <b>go.delightfoods.com</b>, add the domain to a free Cloudflare account and set <code>DELIGHT_PUBLIC_URL</code> in .env.`}</p>
+    <p><button class="btn g" onclick="api('/catalog/refresh',{method:'POST'}).then(r=>toast(r.products+' products synced'))">Sync products from delightfoods.com now</button></p></div>
+  </div>`;
+}
+async function conn(platform, tokenId, extraId) {
+  try { const r = await api("/social/connect/" + platform, {method:"POST", body: JSON.stringify({token: $("#"+tokenId).value, extra: extraId ? $("#"+extraId).value : ""})});
+    toast(r.warning || "Connected"); setup(); } catch (e) { toast(e.message); }
+}
+async function disc(p) { await api("/social/disconnect/" + p, {method:"POST"}); setup(); }
+
+// ---------------------------------------------------------------- router
+const VIEWS = {overview, leads: () => leads(), personas, social: socialView, audit: auditView, setup};
+function go(tab, params) {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+  $("#drawer").classList.remove("on");
+  location.hash = tab;
+  (tab === "leads" && params ? leads(params) : VIEWS[tab]()).catch(e => $("#view").innerHTML = `<div class="card">${esc(e.message)}</div>`);
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => go(b.dataset.t));
+api("/personas").then(d => { d.items.forEach(p => PERSONAS[p.slug] = p); go(location.hash.slice(1) in VIEWS ? location.hash.slice(1) : "overview"); });
+</script></body></html>
