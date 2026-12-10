@@ -449,9 +449,11 @@ def publish(post_id):
 
 
 def run_due():
-    """Publish every approved post whose time has come, on connected platforms."""
-    due = store.rows("SELECT id, platform FROM social_posts WHERE status='approved' AND scheduled_at <= ?",
-                     (store.now(),))
+    """Publish every approved post whose time has come (in the last 6 hours), on connected platforms.
+    Older missed posts are left alone, so connecting an account never fires a backlog at once."""
+    since = (datetime.now() - timedelta(hours=6)).isoformat(timespec="seconds")
+    due = store.rows("SELECT id, platform FROM social_posts WHERE status='approved' AND scheduled_at <= ? "
+                     "AND scheduled_at >= ?", (store.now(), since))
     done = 0
     for row in due:
         if PLATFORMS[row["platform"]]["auto"] and connected(row["platform"]):
