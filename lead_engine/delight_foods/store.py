@@ -26,6 +26,16 @@ CREATE TABLE IF NOT EXISTS leads (
 );
 CREATE INDEX IF NOT EXISTS ix_leads_persona ON leads(persona, status);
 
+CREATE TABLE IF NOT EXISTS lead_contacts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id INTEGER NOT NULL,
+    external_id TEXT NOT NULL UNIQUE,
+    name TEXT, title TEXT, email TEXT, email_grade TEXT, phone TEXT, linkedin_url TEXT,
+    source TEXT NOT NULL DEFAULT 'rocketreach', rank INTEGER DEFAULT 0,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_lead_contacts_lead ON lead_contacts(lead_id, rank DESC);
+
 CREATE TABLE IF NOT EXISTS activities (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     lead_id INTEGER NOT NULL, channel TEXT, action TEXT, detail TEXT, created_at TEXT NOT NULL
@@ -140,6 +150,28 @@ def update_lead(lead_id, **data):
     data["updated_at"] = now()
     with connect() as con:
         con.execute(f"UPDATE leads SET {', '.join(f'{k}=?' for k in data)} WHERE id=?", [*data.values(), lead_id])
+
+
+def upsert_lead_contact(lead_id, external_id, **data):
+    allowed = {"name", "title", "email", "email_grade", "phone", "linkedin_url", "source", "rank"}
+    values = {k: v for k, v in data.items() if k in allowed}
+    stamp = now()
+    with connect() as con:
+        existing = con.execute("SELECT id FROM lead_contacts WHERE external_id=?", (external_id,)).fetchone()
+        if existing:
+            sets = {**values, "updated_at": stamp}
+            con.execute(f"UPDATE lead_contacts SET {', '.join(f'{k}=?' for k in sets)} WHERE external_id=?",
+                        [*sets.values(), external_id])
+            return False
+        con.execute("INSERT INTO lead_contacts(lead_id,external_id," + ",".join(values) +
+                    ",created_at,updated_at) VALUES(" + ",".join("?" for _ in range(len(values) + 4)) + ")",
+                    [lead_id, external_id, *values.values(), stamp, stamp])
+        return True
+
+
+def list_lead_contacts(lead_id):
+    return rows("SELECT * FROM lead_contacts WHERE lead_id=? "
+                "ORDER BY (email IS NOT NULL AND email!='') DESC, rank DESC, id", (lead_id,))
 
 
 def log_activity(lead_id, channel, action, detail=""):

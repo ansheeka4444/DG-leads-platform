@@ -20,6 +20,7 @@ import argparse
 import csv
 import io
 import os
+from pathlib import Path
 import re
 import smtplib
 import sqlite3
@@ -94,6 +95,88 @@ def pull_from_dhampur(dry_run=False, db_path=None):
             added += 1
     return {"checked": len(found), "added": added, "by_persona": dict(by_persona),
             "skipped": dict(skipped.most_common(12)), "dry_run": dry_run}
+
+
+def pull_rocketreach_contacts(dry_run=False, db_path=None):
+    """Import cached RocketReach decision makers for companies already in Delight leads.
+
+    Uses only stored RocketReach results; this does not make API calls or consume lookup credits.
+    Emails are imported only when RocketReach returned an A/B-grade or SMTP-valid address.
+    """
+    path = Path(db_path or DHAMPUR_DB)
+    if not path.is_file():
+        raise FileNotFoundError("The Dhampur lead database is not available here.")
+    source = sqlite3.connect(f"file:{path.resolve().as_posix()}?mode=ro", uri=True)
+    source.row_factory = sqlite3.Row
+    try:
+        exists = source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='decision_makers'").fetchone()
+        if not exists:
+            return {"checked": 0, "added": 0, "updated": 0, "by_persona": {}, "missing_companies": 0}
+        found = source.execute(
+            "SELECT d.lead_id, d.rr_id, d.name, d.title, d.email, d.email_grade, d.phone, "
+            "d.linkedin_url, d.rank, c.business_name, c.city, c.category, c.phone company_phone, "
+            "c.email company_email, c.website FROM decision_makers d "
+            "JOIN contact_recovery c ON c.id=d.lead_id "
+            "WHERE COALESCE(d.name,'')!='' OR COALESCE(d.linkedin_url,'')!='' "
+            "ORDER BY d.lead_id, d.rank DESC, d.id"
+        ).fetchall()
+    finally:
+        source.close()
+
+    leads = {r["external_id"]: r for r in store.rows(
+        "SELECT id, external_id, persona FROM leads WHERE external_id LIKE 'dg:%'")}
+    added, updated, added_leads, missing, unreachable = 0, 0, 0, 0, 0
+    by_persona = Counter()
+    grades = {"A", "A-", "B", "B+", "B-", "VALID"}
+    for row in found:
+        company_key = f"dg:{row['lead_id']}"
+        lead = leads.get(company_key)
+        if not lead:
+            missing += 1
+        grade = (row["email_grade"] or "").strip().upper()
+        email = row["email"] if grade in grades else None
+        phone = row["phone"] if row["phone"] and "X" not in row["phone"].upper() else None
+        if not lead:
+            slug = personas.b2b_persona_for(row["category"], row["business_name"])
+            if not slug or not (email or phone or row["linkedin_url"]):
+                unreachable += 1
+                continue
+            lead = {"id": None, "persona": slug}
+            if dry_run:
+                added_leads += 1
+                leads[company_key] = lead
+            else:
+                lead_id = store.add_lead(
+                    kind="b2b", persona=slug, business_name=row["business_name"],
+                    contact_name=row["name"], city=row["city"], category=row["category"],
+                    website=row["website"], email=email,
+                    phone=phone or _first_phone(row["company_phone"]), source="rocketreach",
+                    external_id=company_key)
+                if lead_id:
+                    lead["id"] = lead_id
+                    added_leads += 1
+                    leads[company_key] = lead
+                else:
+                    lead = store.one("SELECT id, persona FROM leads WHERE external_id=?", (company_key,))
+                    if not lead:
+                        unreachable += 1
+                        continue
+                    leads[company_key] = lead
+        external_id = f"rocketreach:{row['lead_id']}:{row['rr_id']}"
+        by_persona[lead["persona"] or "unassigned"] += 1
+        if dry_run:
+            continue
+        inserted = store.upsert_lead_contact(
+            lead["id"], external_id, name=row["name"], title=row["title"], email=email,
+            email_grade=grade or None, phone=phone, linkedin_url=row["linkedin_url"],
+            source="rocketreach", rank=row["rank"] or 0)
+        if inserted:
+            added += 1
+        else:
+            updated += 1
+    return {"checked": len(found), "added": added, "updated": updated,
+            "new_leads": added_leads, "by_persona": dict(by_persona),
+            "missing_companies": missing, "unreachable_skipped": unreachable, "dry_run": dry_run}
 
 
 # ------------------------------------------------------------------ 2. file upload
