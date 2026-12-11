@@ -205,14 +205,23 @@ def due(limit=50):
         "AND (COALESCE(email_step,0) > 0 OR next_email_at IS NULL) "
         "ORDER BY COALESCE(email_step,0) DESC, (source='landing_page') DESC, score DESC, id LIMIT ?",
         (LAST_STEP, now, max(400, limit * 40)))
-    out = []
+    # One address = one sequence: chains (many branches, one email) must get a single email.
+    owner = {}
+    for r in store.rows("SELECT LOWER(email) e, MIN(id) id FROM leads WHERE COALESCE(email_step,0) > 0 "
+                        "AND email IS NOT NULL AND email != '' GROUP BY LOWER(email)"):
+        owner[r["e"]] = r["id"]
+    out, picked = [], set()
     for lead in candidates:
         if lead["email_step"] and not lead["next_email_at"]:
             continue  # sequence finished or stopped
         if not emailer.is_valid_email(lead["email"]):
             continue
-        if lead["email"].lower() in addresses or (lead.get("external_id") or "") in dg_ids:
+        addr = lead["email"].strip().lower()
+        if addr in picked or owner.get(addr, lead["id"]) != lead["id"]:
+            continue  # this address already has (or is getting) its email via another lead
+        if addr in addresses or (lead.get("external_id") or "") in dg_ids:
             continue
+        picked.add(addr)
         out.append(lead)
         if len(out) >= limit:
             break
@@ -320,6 +329,9 @@ def check_replies(days=14):
                 seen.add(mid)
                 if reply_tracker.is_automatic(head):
                     continue
+                subject_line = reply_tracker._decode(head.get("Subject", "")).lower()
+                if "dhampur" in subject_line and "delight" not in subject_line:
+                    continue  # a reply to a Dhampur Green email, not to ours
                 num = part[0].split()[0]
                 typ2, body = box.fetch(num, "(BODY.PEEK[]<0.20000>)")
                 text = _text_part(body[0][1]) if typ2 == "OK" and body and isinstance(body[0], tuple) else ""
