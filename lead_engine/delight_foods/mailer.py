@@ -1,0 +1,412 @@
+"""
+Automated Delight Foods email funnel, sent from the Dhampur Green mailbox (care@dhampurgreen.com,
+the SMTP / IMAP connection already in .env) under the name "Team Delight Foods".
+
+Sequence per lead with an email address:
+    step 1  persona email with the persona banner (inline image) and a one-word reply offer
+    step 2  4 days later, a short note in the same thread
+    step 3  6 days after that, the last note; then the lead leaves the sequence
+A reply stops the sequence: SAMPLE / CATALOGUE / PRICE -> "interested", STOP -> never email again,
+anything else -> "replied". Auto-replies and bounces are ignored.
+
+Guard rails
+  * a daily limit (default 40) and sending hours (10:00-19:00), shared by every process
+  * a business that Dhampur Green emailed in the last 7 days waits, so one mailbox never sends
+    two brands to the same inbox in the same week
+  * each send claims the lead first (SQLite), so two servers running this never double-send
+  * EMAIL_MODE=mock in .env writes .eml files instead of sending
+
+python -m lead_engine.delight_foods.mailer --test you@example.com    send step 1 of a persona to yourself
+"""
+
+import argparse
+import email
+import imaplib
+import logging
+import re
+import smtplib
+import sqlite3
+import threading
+import time
+from datetime import datetime, timedelta
+from email.message import EmailMessage
+from email.utils import formataddr, make_msgid, parseaddr
+from html import escape
+from urllib.parse import quote
+
+from .. import emailer, reply_tracker
+from . import config, outreach, personas, store, visuals
+
+log = logging.getLogger("delight.mailer")
+
+ACCOUNT = "care"
+FROM_NAME = "Team Delight Foods"
+GAPS_DAYS = {1: 4, 2: 6}           # days to wait after step N before step N+1
+LAST_STEP = 3
+DHAMPUR_QUIET_DAYS = 7
+EXTRA_COLUMNS = {"email_step": "INTEGER DEFAULT 0", "next_email_at": "TEXT", "unsubscribed": "INTEGER DEFAULT 0",
+                 "email_claim": "TEXT", "first_subject": "TEXT", "first_message_id": "TEXT"}
+INTEREST = re.compile(r"\b(sample|catalogue|catalog|price|prices|rate|rates|interested|quote|call me|send)\b", re.I)
+STOP = re.compile(r"\b(stop|unsubscribe|not interested|remove me|don'?t (email|mail)|no thanks)\b", re.I)
+
+
+# ------------------------------------------------------------------ setup / settings
+
+def init():
+    store.init()
+    with store.connect() as con:
+        have = {r[1] for r in con.execute("PRAGMA table_info(leads)")}
+        for col, kind in EXTRA_COLUMNS.items():
+            if col not in have:
+                con.execute(f"ALTER TABLE leads ADD COLUMN {col} {kind}")
+        con.execute("CREATE INDEX IF NOT EXISTS ix_leads_email_due ON leads(email_step, next_email_at)")
+
+
+def settings():
+    return {"auto": bool(store.get_setting("email_auto", False)),
+            "daily_limit": int(store.get_setting("email_daily_limit", 40)),
+            "start_hour": int(store.get_setting("email_start_hour", 10)),
+            "end_hour": int(store.get_setting("email_end_hour", 19))}
+
+
+def save_settings(auto=None, daily_limit=None):
+    if auto is not None:
+        store.set_setting("email_auto", bool(auto))
+    if daily_limit is not None:
+        store.set_setting("email_daily_limit", max(0, min(int(daily_limit), 300)))
+    return status()
+
+
+def mailbox():
+    cfg = emailer.email_settings(ACCOUNT)
+    ready = cfg["mode"] != "smtp" or bool(cfg["username"] and cfg["password"])
+    return {"address": cfg["from_email"], "mode": cfg["mode"], "ready": ready}
+
+
+def sent_today():
+    return store.one("SELECT COUNT(*) n FROM activities WHERE channel='email' AND action='sent' "
+                     "AND created_at >= ?", (datetime.now().strftime("%Y-%m-%d"),))["n"]
+
+
+# ------------------------------------------------------------------ the emails
+
+def _first_name(lead):
+    name = (lead.get("contact_name") or "").strip().split(" ")[0]
+    return name if name and len(name) > 1 else ""
+
+
+def compose(lead, step):
+    """(subject, text, html) for this lead and step."""
+    slug = lead.get("persona") or "corporate-gifting"
+    p = personas.get(slug)
+    m = outreach.messages(lead)
+    b2b = p["type"] == "b2b"
+    reply_to = emailer.email_settings(ACCOUNT)["from_email"]
+    page = f"{config.STORE_URL}/?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
+    if b2b and slug != "retail-partners":
+        page = f"{config.STORE_URL}/pages/bulk-orders?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
+    hello = f"Dear {_first_name(lead) or 'Sir / Madam'}," if b2b else f"Hi {_first_name(lead) or 'there'},"
+    business = lead.get("business_name") or "your business"
+    if step == 1:
+        subject, text = m["subject"], m["email"]
+    elif step == 2:
+        subject = f"Re: {lead.get('first_subject') or m['subject']}"
+        text = (f"{hello}\n\nA quick follow-up on my note about {p['label'].lower()} picks from Delight Foods"
+                f"{' for ' + business if b2b else ''}.\n\n"
+                + ("Reply SAMPLE and we will send a free tasting box, or CATALOGUE for our trade list."
+                   if b2b else f"Our {p['label']} picks are here: {page}")
+                + f"\n\n{personas.SIGN_OFF.format(phone=config.phone(), email=config.email())}")
+    else:
+        subject = f"Re: {lead.get('first_subject') or m['subject']}"
+        text = (f"{hello}\n\nThis is my last note so I don't crowd your inbox. If {p['label'].lower()} picks "
+                f"from Delight Foods are ever useful{' for ' + business if b2b else ''}, just reply to this email "
+                f"or WhatsApp {config.phone()}.\n\n{personas.SIGN_OFF.format(phone=config.phone(), email=config.email())}")
+    text += "\n\nReply STOP and we will not email you again."
+
+    paras = "".join(f"<p style=\"margin:0 0 14px\">{escape(block).replace(chr(10), '<br>')}</p>"
+                    for block in text.split("\n\n"))
+    sample = (f"mailto:{reply_to}?subject={quote('SAMPLE - ' + business)}&body={quote('Please send a tasting box.')}")
+    cta = (f'<a href="{escape(sample)}" style="background:{p["color"]};color:#fff;text-decoration:none;padding:12px 20px;'
+           f'border-radius:8px;font-weight:600;display:inline-block;margin-right:8px">Get a free tasting box</a>' if b2b else "") + \
+          (f'<a href="{escape(page)}" style="background:#fff;color:{p["color"]};text-decoration:none;padding:11px 19px;'
+           f'border:2px solid {p["color"]};border-radius:8px;font-weight:600;display:inline-block">'
+           f'{"See the range" if b2b else "Shop the picks"}</a>')
+    banner = '<img src="cid:banner" width="600" alt="' + escape(p["headline"]) + \
+             '" style="width:100%;max-width:600px;display:block;border-radius:10px 10px 0 0">' if step == 1 else ""
+    html = f"""<!doctype html><html><body style="margin:0;background:#f6f1ee;font-family:Segoe UI,Arial,sans-serif;color:#2a1420">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:10px">
+<tr><td>{banner}</td></tr><tr><td style="padding:26px 28px 10px;font-size:15px;line-height:1.6">{paras}</td></tr>
+<tr><td style="padding:0 28px 28px">{cta}</td></tr></table></td></tr></table></body></html>"""
+    return subject, text, html
+
+
+def build_message(lead, step, to=None):
+    cfg = emailer.email_settings(ACCOUNT)
+    subject, text, html = compose(lead, step)
+    msg = EmailMessage()
+    msg["From"] = formataddr((FROM_NAME, cfg["from_email"]))
+    msg["To"] = to or lead["email"]
+    msg["Subject"] = subject
+    msg["Message-ID"] = make_msgid(domain=cfg["from_email"].split("@")[-1] or "delightfoods.com")
+    if step > 1 and lead.get("first_message_id"):
+        msg["In-Reply-To"] = lead["first_message_id"]
+        msg["References"] = lead["first_message_id"]
+    msg.set_content(text)
+    msg.add_alternative(html, subtype="html")
+    if step == 1:
+        path = visuals.banner(lead.get("persona") or "corporate-gifting", "email")
+        msg.get_payload()[1].add_related(path.read_bytes(), "image", "jpeg", cid="<banner>")
+    return msg
+
+
+def _deliver(msg):
+    cfg = emailer.email_settings(ACCOUNT)
+    if cfg["mode"] != "smtp":
+        emailer.OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
+        (emailer.OUTBOX_DIR / f"delight_{int(time.time() * 1000)}.eml").write_bytes(bytes(msg))
+        return "mock"
+    with smtplib.SMTP(cfg["host"], cfg["port"], timeout=40) as smtp:
+        smtp.starttls()
+        smtp.login(cfg["username"], cfg["password"])
+        smtp.send_message(msg)
+    return "smtp"
+
+
+def send_test(to, persona="festive-gifting", step=1):
+    lead = {"persona": persona, "business_name": "Test Business", "contact_name": "Test", "email": to}
+    msg = build_message(lead, step, to=to)
+    msg.replace_header("Subject", "[TEST] " + msg["Subject"])
+    return {"to": to, "via": _deliver(msg), "subject": msg["Subject"]}
+
+
+# ------------------------------------------------------------------ who is due
+
+def _dhampur_recent():
+    """Addresses and Dhampur lead ids that Dhampur Green emailed in the last week."""
+    since = (datetime.utcnow() - timedelta(days=DHAMPUR_QUIET_DAYS)).isoformat()
+    try:
+        con = sqlite3.connect(f"file:{outreach.DHAMPUR_DB.as_posix()}?mode=ro", uri=True)
+        rows = con.execute("SELECT LOWER(TRIM(recipient)), lead_id FROM outreach_messages "
+                           "WHERE channel='EMAIL' AND created_at >= ?", (since,)).fetchall()
+        con.close()
+    except sqlite3.Error:
+        return set(), set()
+    return {r[0] for r in rows if r[0]}, {f"dg:{r[1]}" for r in rows}
+
+
+def due(limit=50):
+    now = store.now()
+    addresses, dg_ids = _dhampur_recent()
+    candidates = store.rows(
+        "SELECT * FROM leads WHERE email IS NOT NULL AND email != '' AND COALESCE(unsubscribed,0)=0 "
+        "AND status IN ('new','contacted') AND COALESCE(email_step,0) < ? "
+        "AND (next_email_at IS NULL OR next_email_at <= ?) "
+        "AND (COALESCE(email_step,0) > 0 OR next_email_at IS NULL) "
+        "ORDER BY COALESCE(email_step,0) DESC, (source='landing_page') DESC, score DESC, id LIMIT ?",
+        (LAST_STEP, now, max(400, limit * 40)))
+    out = []
+    for lead in candidates:
+        if lead["email_step"] and not lead["next_email_at"]:
+            continue  # sequence finished or stopped
+        if not emailer.is_valid_email(lead["email"]):
+            continue
+        if lead["email"].lower() in addresses or (lead.get("external_id") or "") in dg_ids:
+            continue
+        out.append(lead)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _claim(lead_id):
+    stale = (datetime.now() - timedelta(minutes=30)).isoformat(timespec="seconds")
+    with store.connect() as con:
+        cur = con.execute("UPDATE leads SET email_claim=? WHERE id=? AND (email_claim IS NULL OR email_claim < ?)",
+                          (store.now(), lead_id, stale))
+        return cur.rowcount == 1
+
+
+def send_step(lead):
+    step = (lead.get("email_step") or 0) + 1
+    if not _claim(lead["id"]):
+        return None
+    try:
+        msg = build_message(lead, step)
+        _deliver(msg)
+    except Exception as exc:
+        with store.connect() as con:
+            con.execute("UPDATE leads SET email_claim=NULL WHERE id=?", (lead["id"],))
+        store.log_activity(lead["id"], "email", "failed", f"step {step}: {exc}"[:300])
+        raise
+    nxt = (datetime.now() + timedelta(days=GAPS_DAYS[step])).isoformat(timespec="seconds") if step in GAPS_DAYS else None
+    with store.connect() as con:
+        con.execute("UPDATE leads SET email_step=?, next_email_at=?, email_claim=NULL, "
+                    "first_subject=COALESCE(first_subject, ?), first_message_id=COALESCE(first_message_id, ?) "
+                    "WHERE id=?", (step, nxt, msg["Subject"], msg["Message-ID"], lead["id"]))
+    store.log_activity(lead["id"], "email", "sent", f"step {step}: {msg['Subject']}"[:300])
+    return step
+
+
+def run_batch(max_send=5, pause=20, force=False):
+    """Send up to `max_send` due emails now, inside the daily limit and sending hours."""
+    s = settings()
+    box = mailbox()
+    if not box["ready"]:
+        return {"sent": 0, "reason": "The care@ mailbox has no App Password in .env"}
+    hour = datetime.now().hour
+    if not force and not (s["start_hour"] <= hour < s["end_hour"]):
+        return {"sent": 0, "reason": f"Outside sending hours ({s['start_hour']}:00-{s['end_hour']}:00)"}
+    room = s["daily_limit"] - sent_today()
+    if room <= 0:
+        return {"sent": 0, "reason": "Today's limit is reached"}
+    sent, failed = 0, 0
+    for lead in due(min(room, max_send)):
+        try:
+            if send_step(lead):
+                sent += 1
+                time.sleep(pause)
+        except Exception as exc:
+            failed += 1
+            log.warning("delight email to lead %s failed: %s", lead["id"], exc)
+            if isinstance(exc, smtplib.SMTPAuthenticationError):
+                break
+    return {"sent": sent, "failed": failed}
+
+
+# ------------------------------------------------------------------ replies
+
+def _text_part(raw):
+    msg = email.message_from_bytes(raw)
+    for part in msg.walk() if msg.is_multipart() else [msg]:
+        if part.get_content_type() == "text/plain":
+            try:
+                return part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "replace")
+            except Exception:
+                return ""
+    return ""
+
+
+def check_replies(days=14):
+    """Read (never change) the care@ inbox; update Delight leads that answered."""
+    imap = reply_tracker.imap_settings(ACCOUNT)
+    if not imap["enabled"]:
+        return {"checked": 0, "reason": "mailbox not connected"}
+    emailed = {r["email"].lower(): r for r in store.rows(
+        "SELECT id, email, status FROM leads WHERE COALESCE(email_step,0) > 0 AND email IS NOT NULL")}
+    if not emailed:
+        return {"checked": 0, "updated": 0}
+    since = datetime.now() - timedelta(days=days)
+    seen = set(store.get_setting("email_seen_replies", []) or [])
+    updated, checked = 0, 0
+    box = imaplib.IMAP4_SSL(imap["host"], 993, timeout=30)
+    try:
+        box.login(imap["username"], imap["password"])
+        box.select("INBOX", readonly=True)
+        typ, data = box.search(None, f'(SINCE "{since:%d-%b-%Y}")')
+        ids = (data[0] or b"").split()[-1500:] if typ == "OK" else []
+        for start in range(0, len(ids), 200):
+            typ, parts = box.fetch(b",".join(ids[start:start + 200]), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID "
+                                   "AUTO-SUBMITTED PRECEDENCE X-AUTOREPLY X-AUTORESPOND X-FAILED-RECIPIENTS)])")
+            for part in parts if typ == "OK" else []:
+                if not (isinstance(part, tuple) and len(part) == 2):
+                    continue
+                head = email.message_from_bytes(part[1])
+                sender = parseaddr(head.get("From", ""))[1].lower()
+                mid = head.get("Message-ID", "")
+                if sender not in emailed or mid in seen:
+                    continue
+                checked += 1
+                seen.add(mid)
+                if reply_tracker.is_automatic(head):
+                    continue
+                num = part[0].split()[0]
+                typ2, body = box.fetch(num, "(BODY.PEEK[]<0.20000>)")
+                text = _text_part(body[0][1]) if typ2 == "OK" and body and isinstance(body[0], tuple) else ""
+                first = "\n".join(l for l in text.splitlines() if not l.startswith(">"))[:1500]
+                subject = reply_tracker._decode(head.get("Subject", ""))
+                lead = emailed[sender]
+                if STOP.search(f"{subject} {first}"):
+                    store.update_lead(lead["id"], status="lost")
+                    with store.connect() as con:
+                        con.execute("UPDATE leads SET unsubscribed=1, next_email_at=NULL WHERE id=?", (lead["id"],))
+                    store.log_activity(lead["id"], "email", "unsubscribed", subject[:200])
+                else:
+                    status = "interested" if INTEREST.search(f"{subject} {first}") else "replied"
+                    if lead["status"] not in ("interested", "won"):
+                        store.update_lead(lead["id"], status=status)
+                    with store.connect() as con:
+                        con.execute("UPDATE leads SET next_email_at=NULL WHERE id=?", (lead["id"],))
+                    store.log_activity(lead["id"], "email", "reply", f"{status}: {subject}"[:300])
+                updated += 1
+    finally:
+        try:
+            box.logout()
+        except Exception:
+            pass
+    store.set_setting("email_seen_replies", list(seen)[-3000:])
+    store.set_setting("email_last_reply_check", store.now())
+    return {"checked": checked, "updated": updated}
+
+
+# ------------------------------------------------------------------ status / background
+
+def status():
+    init()
+    s = settings()
+    steps = {r["step"]: r["n"] for r in store.rows(
+        "SELECT COALESCE(email_step,0) step, COUNT(*) n FROM leads WHERE email IS NOT NULL AND email!='' GROUP BY step")}
+    return {**s, "mailbox": mailbox(), "sent_today": sent_today(),
+            "ready_to_start": len(due(500)),
+            "with_email": sum(steps.values()), "by_step": steps,
+            "unsubscribed": store.one("SELECT COUNT(*) n FROM leads WHERE unsubscribed=1")["n"],
+            "last_reply_check": store.get_setting("email_last_reply_check"),
+            "recent": store.rows("SELECT a.created_at, a.action, a.detail, l.business_name, l.contact_name, l.persona "
+                                 "FROM activities a JOIN leads l ON l.id=a.lead_id WHERE a.channel='email' "
+                                 "ORDER BY a.id DESC LIMIT 12")}
+
+
+class AutoMailer:
+    """Every 10 minutes: send the next few due emails (when switched on); every 30: read replies."""
+
+    def __init__(self, interval=600):
+        self.interval = interval
+        self._stop = threading.Event()
+        self._thread = None
+        self._last_reply = 0
+
+    def start(self):
+        init()
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="delight-mailer", daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+
+    def _loop(self):
+        self._stop.wait(60)
+        while not self._stop.is_set():
+            try:
+                if time.time() - self._last_reply > 1800:
+                    self._last_reply = time.time()
+                    check_replies()
+                if settings()["auto"]:
+                    run_batch()
+            except Exception as exc:
+                log.warning("delight mailer: %s", exc)
+            self._stop.wait(self.interval)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--test", metavar="EMAIL")
+    ap.add_argument("--persona", default="festive-gifting")
+    args = ap.parse_args()
+    init()
+    if args.test:
+        print(send_test(args.test, args.persona))
+    else:
+        print(status())
