@@ -1,6 +1,9 @@
 """
-Automated Delight Foods email funnel, sent from the Dhampur Green mailbox (care@dhampurgreen.com,
-the SMTP / IMAP connection already in .env) under the name "Team Delight Foods".
+Automated Delight Foods email funnel, under the name "Team Delight Foods".
+
+Sending mailbox: support@delightfoods.com once SMTP_USERNAME_DELIGHT / SMTP_PASSWORD_DELIGHT (a Google
+Workspace App Password) are in .env. Until then it sends through care@dhampurgreen.com with
+Reply-To support@delightfoods.com (care@ is kept in Reply-To so STOP / SAMPLE replies are still read).
 
 Sequence per lead with an email address:
     step 1  persona email with the persona banner (inline image) and a one-word reply offer
@@ -23,6 +26,7 @@ import argparse
 import email
 import imaplib
 import logging
+import os
 import re
 import smtplib
 import sqlite3
@@ -78,10 +82,38 @@ def save_settings(auto=None, daily_limit=None):
     return status()
 
 
+def smtp_settings():
+    """The sending mailbox: support@delightfoods.com if its App Password is in .env, else care@."""
+    cfg = dict(emailer.email_settings(ACCOUNT))
+    user = os.getenv("SMTP_USERNAME_DELIGHT", "").strip()
+    password = os.getenv("SMTP_PASSWORD_DELIGHT", "")
+    own = bool(user and password)
+    if own:
+        cfg.update(account="delight", username=user, password=password,
+                   from_email=os.getenv("EMAIL_FROM_DELIGHT", user).strip())
+    cfg["own"] = own
+    cfg["reply_to"] = [config.email()] if own else [config.email(), cfg["from_email"]]
+    return cfg
+
+
+def imap_boxes():
+    """Every mailbox replies can arrive in: support@ (when connected) and care@ (earlier emails)."""
+    boxes = []
+    cfg = smtp_settings()
+    if cfg["own"] and cfg["mode"] == "smtp":
+        boxes.append({"account": "delight", "host": os.getenv("IMAP_HOST_DELIGHT", "imap.gmail.com").strip(),
+                      "username": cfg["username"], "password": cfg["password"], "enabled": True})
+    care = reply_tracker.imap_settings(ACCOUNT)
+    if care["enabled"]:
+        boxes.append(care)
+    return boxes
+
+
 def mailbox():
-    cfg = emailer.email_settings(ACCOUNT)
+    cfg = smtp_settings()
     ready = cfg["mode"] != "smtp" or bool(cfg["username"] and cfg["password"])
-    return {"address": cfg["from_email"], "mode": cfg["mode"], "ready": ready}
+    return {"address": cfg["from_email"], "reply_to": ", ".join(cfg["reply_to"]), "mode": cfg["mode"],
+            "ready": ready, "own": cfg["own"]}
 
 
 def sent_today():
@@ -102,7 +134,7 @@ def compose(lead, step):
     p = personas.get(slug)
     m = outreach.messages(lead)
     b2b = p["type"] == "b2b"
-    reply_to = emailer.email_settings(ACCOUNT)["from_email"]
+    reply_to = ",".join(smtp_settings()["reply_to"])
     page = f"{config.STORE_URL}/?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
     if b2b and slug != "retail-partners":
         page = f"{config.STORE_URL}/pages/bulk-orders?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
@@ -143,10 +175,11 @@ def compose(lead, step):
 
 
 def build_message(lead, step, to=None):
-    cfg = emailer.email_settings(ACCOUNT)
+    cfg = smtp_settings()
     subject, text, html = compose(lead, step)
     msg = EmailMessage()
     msg["From"] = formataddr((FROM_NAME, cfg["from_email"]))
+    msg["Reply-To"] = ", ".join(formataddr((FROM_NAME, a)) for a in cfg["reply_to"])
     msg["To"] = to or lead["email"]
     msg["Subject"] = subject
     msg["Message-ID"] = make_msgid(domain=cfg["from_email"].split("@")[-1] or "delightfoods.com")
@@ -162,7 +195,7 @@ def build_message(lead, step, to=None):
 
 
 def _deliver(msg):
-    cfg = emailer.email_settings(ACCOUNT)
+    cfg = smtp_settings()
     if cfg["mode"] != "smtp":
         emailer.OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
         (emailer.OUTBOX_DIR / f"delight_{int(time.time() * 1000)}.eml").write_bytes(bytes(msg))
@@ -356,9 +389,9 @@ def _text_part(raw):
 
 
 def check_replies(days=14):
-    """Read (never change) the care@ inbox; update Delight leads that answered."""
-    imap = reply_tracker.imap_settings(ACCOUNT)
-    if not imap["enabled"]:
+    """Read (never change) the support@ and care@ inboxes; update Delight leads that answered."""
+    boxes = imap_boxes()
+    if not boxes:
         return {"checked": 0, "reason": "mailbox not connected"}
     emailed = {r["email"].lower(): r for r in store.rows(
         "SELECT id, email, status FROM leads WHERE COALESCE(email_step,0) > 0 AND email IS NOT NULL")}
@@ -367,54 +400,55 @@ def check_replies(days=14):
     since = datetime.now() - timedelta(days=days)
     seen = set(store.get_setting("email_seen_replies", []) or [])
     updated, checked = 0, 0
-    box = imaplib.IMAP4_SSL(imap["host"], 993, timeout=30)
-    try:
-        box.login(imap["username"], imap["password"])
-        box.select("INBOX", readonly=True)
-        typ, data = box.search(None, f'(SINCE "{since:%d-%b-%Y}")')
-        ids = (data[0] or b"").split()[-1500:] if typ == "OK" else []
-        for start in range(0, len(ids), 200):
-            typ, parts = box.fetch(b",".join(ids[start:start + 200]), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID "
-                                   "AUTO-SUBMITTED PRECEDENCE X-AUTOREPLY X-AUTORESPOND X-FAILED-RECIPIENTS)])")
-            for part in parts if typ == "OK" else []:
-                if not (isinstance(part, tuple) and len(part) == 2):
-                    continue
-                head = email.message_from_bytes(part[1])
-                sender = parseaddr(head.get("From", ""))[1].lower()
-                mid = head.get("Message-ID", "")
-                if sender not in emailed or mid in seen:
-                    continue
-                checked += 1
-                seen.add(mid)
-                if reply_tracker.is_automatic(head):
-                    continue
-                subject_line = reply_tracker._decode(head.get("Subject", "")).lower()
-                if "dhampur" in subject_line and "delight" not in subject_line:
-                    continue  # a reply to a Dhampur Green email, not to ours
-                num = part[0].split()[0]
-                typ2, body = box.fetch(num, "(BODY.PEEK[]<0.20000>)")
-                text = _text_part(body[0][1]) if typ2 == "OK" and body and isinstance(body[0], tuple) else ""
-                first = "\n".join(l for l in text.splitlines() if not l.startswith(">"))[:1500]
-                subject = reply_tracker._decode(head.get("Subject", ""))
-                lead = emailed[sender]
-                if STOP.search(f"{subject} {first}"):
-                    store.update_lead(lead["id"], status="lost")
-                    with store.connect() as con:
-                        con.execute("UPDATE leads SET unsubscribed=1, next_email_at=NULL WHERE id=?", (lead["id"],))
-                    store.log_activity(lead["id"], "email", "unsubscribed", subject[:200])
-                else:
-                    status = "interested" if INTEREST.search(f"{subject} {first}") else "replied"
-                    if lead["status"] not in ("interested", "won"):
-                        store.update_lead(lead["id"], status=status)
-                    with store.connect() as con:
-                        con.execute("UPDATE leads SET next_email_at=NULL WHERE id=?", (lead["id"],))
-                    store.log_activity(lead["id"], "email", "reply", f"{status}: {subject}"[:300])
-                updated += 1
-    finally:
+    for imap in boxes:
+        box = imaplib.IMAP4_SSL(imap["host"], 993, timeout=30)
         try:
-            box.logout()
-        except Exception:
-            pass
+            box.login(imap["username"], imap["password"])
+            box.select("INBOX", readonly=True)
+            typ, data = box.search(None, f'(SINCE "{since:%d-%b-%Y}")')
+            ids = (data[0] or b"").split()[-1500:] if typ == "OK" else []
+            for start in range(0, len(ids), 200):
+                typ, parts = box.fetch(b",".join(ids[start:start + 200]), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID "
+                                       "AUTO-SUBMITTED PRECEDENCE X-AUTOREPLY X-AUTORESPOND X-FAILED-RECIPIENTS)])")
+                for part in parts if typ == "OK" else []:
+                    if not (isinstance(part, tuple) and len(part) == 2):
+                        continue
+                    head = email.message_from_bytes(part[1])
+                    sender = parseaddr(head.get("From", ""))[1].lower()
+                    mid = head.get("Message-ID", "")
+                    if sender not in emailed or mid in seen:
+                        continue
+                    checked += 1
+                    seen.add(mid)
+                    if reply_tracker.is_automatic(head):
+                        continue
+                    subject_line = reply_tracker._decode(head.get("Subject", "")).lower()
+                    if "dhampur" in subject_line and "delight" not in subject_line:
+                        continue  # a reply to a Dhampur Green email, not to ours
+                    num = part[0].split()[0]
+                    typ2, body = box.fetch(num, "(BODY.PEEK[]<0.20000>)")
+                    text = _text_part(body[0][1]) if typ2 == "OK" and body and isinstance(body[0], tuple) else ""
+                    first = "\n".join(l for l in text.splitlines() if not l.startswith(">"))[:1500]
+                    subject = reply_tracker._decode(head.get("Subject", ""))
+                    lead = emailed[sender]
+                    if STOP.search(f"{subject} {first}"):
+                        store.update_lead(lead["id"], status="lost")
+                        with store.connect() as con:
+                            con.execute("UPDATE leads SET unsubscribed=1, next_email_at=NULL WHERE id=?", (lead["id"],))
+                        store.log_activity(lead["id"], "email", "unsubscribed", subject[:200])
+                    else:
+                        status = "interested" if INTEREST.search(f"{subject} {first}") else "replied"
+                        if lead["status"] not in ("interested", "won"):
+                            store.update_lead(lead["id"], status=status)
+                        with store.connect() as con:
+                            con.execute("UPDATE leads SET next_email_at=NULL WHERE id=?", (lead["id"],))
+                        store.log_activity(lead["id"], "email", "reply", f"{status}: {subject}"[:300])
+                    updated += 1
+        finally:
+            try:
+                box.logout()
+            except Exception:
+                pass
     store.set_setting("email_seen_replies", list(seen)[-3000:])
     store.set_setting("email_last_reply_check", store.now())
     return {"checked": checked, "updated": updated}
