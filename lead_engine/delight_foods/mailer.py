@@ -35,7 +35,7 @@ from html import escape
 from urllib.parse import quote
 
 from .. import emailer, reply_tracker
-from . import config, outreach, personas, store, visuals
+from . import fit, config, outreach, personas, store, visuals
 
 log = logging.getLogger("delight.mailer")
 
@@ -45,7 +45,8 @@ GAPS_DAYS = {1: 4, 2: 6}           # days to wait after step N before step N+1
 LAST_STEP = 3
 DHAMPUR_QUIET_DAYS = 7
 EXTRA_COLUMNS = {"email_step": "INTEGER DEFAULT 0", "next_email_at": "TEXT", "unsubscribed": "INTEGER DEFAULT 0",
-                 "email_claim": "TEXT", "first_subject": "TEXT", "first_message_id": "TEXT"}
+                 "email_claim": "TEXT", "first_subject": "TEXT", "first_message_id": "TEXT",
+                 "email_priority": "INTEGER DEFAULT 0"}
 INTEREST = re.compile(r"\b(sample|catalogue|catalog|price|prices|rate|rates|interested|quote|call me|send)\b", re.I)
 STOP = re.compile(r"\b(stop|unsubscribe|not interested|remove me|don'?t (email|mail)|no thanks)\b", re.I)
 
@@ -198,13 +199,16 @@ def _dhampur_recent():
 def due(limit=50):
     now = store.now()
     addresses, dg_ids = _dhampur_recent()
+    fit.refresh(missing_only=True)
     candidates = store.rows(
         "SELECT * FROM leads WHERE email IS NOT NULL AND email != '' AND COALESCE(unsubscribed,0)=0 "
         "AND status IN ('new','contacted') AND COALESCE(email_step,0) < ? "
         "AND (next_email_at IS NULL OR next_email_at <= ?) "
         "AND (COALESCE(email_step,0) > 0 OR next_email_at IS NULL) "
-        "ORDER BY COALESCE(email_step,0) DESC, (source='landing_page') DESC, score DESC, id LIMIT ?",
-        (LAST_STEP, now, max(400, limit * 40)))
+        "AND (COALESCE(email_step,0) > 0 OR COALESCE(delight_fit,0) >= ?) "
+        "ORDER BY COALESCE(email_step,0) DESC, COALESCE(email_priority,0) DESC, (source='landing_page') DESC, "
+        "COALESCE(delight_fit,0) DESC, score DESC, id LIMIT ?",
+        (LAST_STEP, now, fit.FIT_MIN, max(400, limit * 40)))
     # One address = one sequence: chains (many branches, one email) must get a single email.
     owner = {}
     for r in store.rows("SELECT LOWER(email) e, MIN(id) id FROM leads WHERE COALESCE(email_step,0) > 0 "
@@ -255,6 +259,39 @@ def send_step(lead):
                     "WHERE id=?", (step, nxt, msg["Subject"], msg["Message-ID"], lead["id"]))
     store.log_activity(lead["id"], "email", "sent", f"step {step}: {msg['Subject']}"[:300])
     return step
+
+
+def queue_all(persona=None, status=None, kind=None, q=None, source_scope="fit", dry_run=False):
+    """'Email all': put every matching Delight-fit lead with an email at the front of the queue.
+    The autopilot then sends them at the daily limit, inside sending hours (never all at once)."""
+    init()
+    fit.refresh(missing_only=True)
+    where = ["email IS NOT NULL", "email != ''", "COALESCE(unsubscribed,0)=0", "COALESCE(email_step,0)=0",
+             "status IN ('new','contacted')", "COALESCE(delight_fit,0) >= ?"]
+    params = [fit.FIT_MIN]
+    for col, val in (("persona", persona), ("status", status), ("kind", kind)):
+        if val:
+            where.append(f"{col}=?")
+            params.append(val)
+    if q:
+        where.append("(business_name LIKE ? OR contact_name LIKE ? OR city LIKE ? OR email LIKE ?)")
+        params += [f"%{q}%"] * 4
+    if source_scope == "shopify":
+        where.append("source='shopify_orders'")
+    elif source_scope == "website":
+        where.append("source='landing_page'")
+    clause = " AND ".join(where)
+    found = store.rows(f"SELECT id, LOWER(email) e FROM leads WHERE {clause}", params)
+    emailed = {r["e"] for r in store.rows("SELECT DISTINCT LOWER(email) e FROM leads WHERE COALESCE(email_step,0) > 0 "
+                                          "AND email IS NOT NULL")}
+    addresses = {r["e"] for r in found if r["e"] not in emailed}
+    if not dry_run and found:
+        with store.connect() as con:
+            con.execute(f"UPDATE leads SET email_priority=1 WHERE {clause}", params)
+    s = settings()
+    per_day = max(1, s["daily_limit"])
+    return {"leads": len(found), "addresses": len(addresses), "queued": not dry_run,
+            "daily_limit": s["daily_limit"], "days": -(-len(addresses) // per_day), "auto": s["auto"]}
 
 
 def send_now(lead_id):

@@ -210,9 +210,11 @@ def list_leads(persona=None, status=None, kind=None, q=None, limit=200, offset=0
         where.append("source='shopify_orders'")
     elif source_scope == "website":
         where.append("source='landing_page'")
+    elif source_scope == "fit":  # leads likely to buy Delight Foods products (see fit.py)
+        where.append("COALESCE(delight_fit, 0) >= 50")
     clause = f"WHERE {' AND '.join(where)}" if where else ""
     total = one(f"SELECT COUNT(*) n FROM leads {clause}", params)["n"]
-    items = rows(f"SELECT * FROM leads {clause} ORDER BY (source='landing_page') DESC, score DESC, id DESC "
+    items = rows(f"SELECT * FROM leads {clause} ORDER BY (source='landing_page') DESC, COALESCE(delight_fit, 0) DESC, score DESC, id DESC "
                  f"LIMIT ? OFFSET ?", [*params, limit, offset])
     return {"total": total, "items": items}
 
