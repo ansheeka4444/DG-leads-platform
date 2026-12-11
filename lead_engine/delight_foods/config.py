@@ -19,12 +19,18 @@ LOGO_URL = "https://www.delightfoods.com/cdn/shop/files/delightfoods_logo.webp?v
 
 
 def phone():
-    return os.getenv("DELIGHT_PHONE", "+91 88614 16154").strip()
+    """Both sales numbers, as shown in emails, WhatsApp texts and posts."""
+    return os.getenv("DELIGHT_PHONE", "+91 96508 94449 / +91 98183 62962").strip()
+
+
+def phone_primary():
+    """One number, for tel: links and structured data."""
+    return phone().split("/")[0].strip()
 
 
 def whatsapp_number():
-    """Digits only, for wa.me links (customer care WhatsApp on delightfoods.com)."""
-    return "".join(ch for ch in os.getenv("DELIGHT_WHATSAPP", "918861416154") if ch.isdigit())
+    """Digits only, for wa.me links (first sales number)."""
+    return "".join(ch for ch in os.getenv("DELIGHT_WHATSAPP", "919650894449") if ch.isdigit())
 
 
 def email():

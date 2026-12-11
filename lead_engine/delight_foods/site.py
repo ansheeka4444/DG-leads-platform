@@ -101,7 +101,7 @@ def _page(request, title, description, body, image="", canonical="", jsonld=""):
 <footer class="foot"><div class="wrap foot-in">
   <div><img src="{esc(config.LOGO_URL)}" alt="Delight Foods" width="120" height="36">
   <p>Traditions on your plate. Regional Indian sweets, snacks, pickles and more, delivered across India.</p></div>
-  <div><h4>Talk to us</h4><p><a href="tel:{esc(config.phone().replace(' ', ''))}">{esc(config.phone())}</a><br>
+  <div><h4>Talk to us</h4><p><a href="tel:{esc(config.phone_primary().replace(' ', ''))}">{esc(config.phone())}</a><br>
   <a href="mailto:{esc(config.email())}">{esc(config.email())}</a></p></div>
   <div><h4>Follow</h4><p>{' · '.join(f'<a href="{esc(u)}" rel="noopener" target="_blank">{n.title()}</a>' for n, u in config.SOCIAL.items())}</p></div>
 </div><p class="wrap small">© Delight Foods · Prices and stock as on delightfoods.com, updated daily.</p></footer>
@@ -186,7 +186,7 @@ def hub(request: Request):
     jsonld = ('<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization",'
               f'"name":"Delight Foods","url":"{config.STORE_URL}","logo":"{config.LOGO_URL}",'
               f'"sameAs":[{",".join(chr(34) + u + chr(34) for u in config.SOCIAL.values())}],'
-              f'"contactPoint":{{"@type":"ContactPoint","telephone":"{config.phone()}","contactType":"customer service"}}}}</script>')
+              f'"contactPoint":{{"@type":"ContactPoint","telephone":"{config.phone_primary()}","contactType":"customer service"}}}}</script>')
     page = _page(request, "Delight Foods | Regional Indian sweets, snacks & pickles delivered across India",
                  "Shop Agra petha, Bikaneri bhujia, Mylapore thokkus, mukhwas, mithai and heritage rice from Delight Foods. "
                  "Free delivery above ₹499, cash on delivery.", body, jsonld=jsonld)
