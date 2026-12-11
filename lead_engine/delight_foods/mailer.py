@@ -257,6 +257,28 @@ def send_step(lead):
     return step
 
 
+def send_now(lead_id):
+    """Send this lead's next persona email (with its banner) right away, from the Studio."""
+    init()
+    lead = store.one("SELECT * FROM leads WHERE id=?", (lead_id,))
+    if not lead:
+        raise ValueError("Lead not found")
+    if not lead.get("email") or not emailer.is_valid_email(lead["email"]):
+        raise ValueError("This lead has no valid email address")
+    if lead.get("unsubscribed"):
+        raise ValueError("This lead asked not to be emailed (STOP)")
+    if (lead.get("email_step") or 0) >= LAST_STEP:
+        raise ValueError("All 3 emails have already been sent to this lead")
+    other = store.one("SELECT id FROM leads WHERE LOWER(email)=LOWER(?) AND id!=? AND COALESCE(email_step,0) > 0",
+                      (lead["email"], lead_id))
+    if other:
+        raise ValueError(f"This address was already emailed through lead #{other['id']} (same company)")
+    step = send_step(lead)
+    if step is None:
+        raise ValueError("This lead is being emailed right now - try again in a minute")
+    return {"step": step, "to": lead["email"]}
+
+
 def run_batch(max_send=5, pause=20, force=False):
     """Send up to `max_send` due emails now, inside the daily limit and sending hours."""
     s = settings()
