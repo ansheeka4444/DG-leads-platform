@@ -248,7 +248,7 @@ def due(limit=50):
         (LAST_STEP, now, fit.FIT_MIN, max(400, limit * 40)))
     # One address = one sequence: chains (many branches, one email) must get a single email.
     owner = {}
-    for r in store.rows("SELECT LOWER(email) e, MIN(id) id FROM leads WHERE COALESCE(email_step,0) > 0 "
+    for r in store.rows("SELECT LOWER(email) e, MIN(id) id FROM leads WHERE (COALESCE(email_step,0) > 0 OR COALESCE(manual_step,0) > 0) "
                         "AND email IS NOT NULL AND email != '' GROUP BY LOWER(email)"):
         owner[r["e"]] = r["id"]
     out, picked = [], set()

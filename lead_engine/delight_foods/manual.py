@@ -28,6 +28,15 @@ def _next_step(lead):
     return step + 1 if step < LAST_STEP else None
 
 
+def _address_taken(lead):
+    """Same address already emailed (by hand or automatically) through another lead, e.g. a chain's branches."""
+    if not lead.get("email"):
+        return False
+    return bool(store.one("SELECT 1 x FROM leads WHERE LOWER(email)=LOWER(?) AND id!=? AND "
+                          "(COALESCE(email_step,0)>0 OR COALESCE(manual_step,0)>0) LIMIT 1",
+                          (lead["email"].strip(), lead["id"])))
+
+
 def gmail_link(lead, step):
     subject, text, _ = mailer.compose({**lead, "first_subject": lead.get("manual_subject")}, step)
     if step > 1 and not subject.lower().startswith("re:"):
@@ -51,11 +60,14 @@ def info(lead):
         tone = "due" if due else "done"
     elif int(lead.get("email_step") or 0):
         label, tone = f"Auto email {lead['email_step']}/3", "done"
+    elif lead.get("email") and _address_taken(lead):
+        label, tone = "Emailed (same address)", "done"
     else:
         label, tone = "To approach", "new"
     stopped = status in ("replied", "interested", "won", "lost") or lead.get("unsubscribed")
     can_email = bool(lead.get("email") and nxt and not stopped and (step == 0 or due)
-                     and not int(lead.get("email_step") or 0))  # already in the automatic sequence
+                     and not int(lead.get("email_step") or 0)  # already in the automatic sequence
+                     and tone != "done")
     wa = outreach.messages(lead).get("whatsapp_link") if lead.get("phone") else None
     return {"label": label, "tone": tone, "step": step, "next_step": nxt if can_email else None,
             "button": STEP_LABEL.get(nxt or 0, ""), "approached_at": lead.get("manual_at"),
@@ -72,6 +84,8 @@ def mark(lead_id, step):
     step = int(step)
     if step != _next_step(lead):
         return info(lead)  # already recorded (double click)
+    if step == 1 and _address_taken(lead):
+        raise ValueError("This email address was already emailed through another lead.")
     now = datetime.now()
     nxt = (now + timedelta(days=GAPS_DAYS[step])).isoformat(timespec="seconds") if step < LAST_STEP else None
     subject = lead.get("manual_subject")

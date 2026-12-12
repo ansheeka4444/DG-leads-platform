@@ -268,10 +268,26 @@ async function setup() {
     <p><button class="btn" onclick="conn('linkedin','lt','lo')">Connect</button></p></div>
   <div class="card"><h2>YouTube Shorts and WhatsApp</h2><p class="small">The calendar writes a shot list and script for 2 Shorts a week and a daily WhatsApp Status or broadcast text. Film and post them by hand, then press "Mark posted". WhatsApp to leads opens on this PC's WhatsApp Web: log in with the Delight Foods number (${esc("+91 96508 94449")}) in a separate Chrome profile so messages go from Delight, not Dhampur.</p></div>
   <div class="card"><h2>Delight Foods mailbox (email outreach)</h2><p>${ov.smtp ? `<span class="pill p-posted">Connected</span>` : `<span class="pill">Not connected</span>`}</p>
-    <p class="small">Add to the .env file: <code>DELIGHT_SMTP_USERNAME</code> (e.g. support@delightfoods.com) and <code>DELIGHT_SMTP_PASSWORD</code> (Google App Password), then restart. Until then "Open in Gmail" prepares each email.</p></div>
+    <p class="small">Add to the .env file: <code>DELIGHT_SMTP_USERNAME</code> (e.g. support@delightfoods.com) and <code>DELIGHT_SMTP_PASSWORD</code> (Google App Password), then restart. Until then "Open in Gmail" prepares each email.</p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+    <h2>Automatic email sending</h2>
+    <p>${ov.email_autosend.enabled ? `<span class="pill p-posted">On</span>` : `<span class="pill">Paused</span>`} · ${ov.email_autosend.sent_today} emails sent today · daily limit ${ov.email_autosend.daily_limit}</p>
+    <p class="small">Current automatic sender: <b>${esc(ov.email_autosend.sender)}</b> (${esc(ov.email_autosend.mode)} mode).</p>
+    <button class="btn ${ov.email_autosend.enabled ? "g" : ""}" id="email-auto-toggle">${ov.email_autosend.enabled ? "Pause auto-sending" : "Resume auto-sending"}</button>
+    <p class="small muted">Pausing stops upcoming automatic batches. A message already being sent may finish.</p></div>
   <div class="card"><h2>Fixed web address</h2><p class="small">${ov.public_url ? `Landing pages are at <b>${esc(ov.public_url)}/delight/</b>.` : `The landing pages run on this PC and the free tunnel link changes after a restart, so social posts link straight to delightfoods.com (stable). For a fixed address such as <b>go.delightfoods.com</b>, add the domain to a free Cloudflare account and set <code>DELIGHT_PUBLIC_URL</code> in .env.`}</p>
     <p><button class="btn g" onclick="api('/catalog/refresh',{method:'POST'}).then(r=>toast(r.products+' products synced'))">Sync products from delightfoods.com now</button></p></div>
   </div>`;
+  $("#email-auto-toggle").onclick = () => toggleEmailAuto(!ov.email_autosend.enabled);
+}
+async function toggleEmailAuto(auto) {
+  const button = $("#email-auto-toggle");
+  button.disabled = true;
+  try {
+    await api("/email/autosend", {method:"POST", body: JSON.stringify({auto})});
+    toast(auto ? "Automatic email sending resumed" : "Automatic email sending paused");
+    await setup();
+  } catch (e) { toast(e.message); button.disabled = false; }
 }
 async function conn(platform, tokenId, extraId) {
   try { const r = await api("/social/connect/" + platform, {method:"POST", body: JSON.stringify({token: $("#"+tokenId).value, extra: extraId ? $("#"+extraId).value : ""})});

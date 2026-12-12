@@ -9,7 +9,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import audit, catalog, config, outreach, personas, social, store
+from . import audit, catalog, config, mailer, outreach, personas, social, store
 
 router = APIRouter(prefix="/delight-admin", include_in_schema=False)
 PAGE = Path(__file__).resolve().parent / "admin.html"
@@ -41,6 +41,13 @@ def overview(days: int = 30):
                     "in_stock": sum(p["available"] for p in data["products"])},
         "public_url": config.public_url(),
         "smtp": outreach.smtp_ready(),
+        "email_autosend": {
+            "enabled": mailer.settings()["auto"],
+            "daily_limit": mailer.settings()["daily_limit"],
+            "sent_today": mailer.sent_today(),
+            "sender": mailer.mailbox()["address"],
+            "mode": mailer.mailbox()["mode"],
+        },
     }
 
 
@@ -113,6 +120,15 @@ class LogBody(BaseModel):
     channel: str
     action: str
     detail: str = ""
+
+
+class EmailAutoSendBody(BaseModel):
+    auto: bool
+
+
+@router.post("/api/email/autosend")
+def email_autosend(body: EmailAutoSendBody):
+    return mailer.save_settings(auto=body.auto)
 
 
 @router.post("/api/leads/{lead_id}/log")
