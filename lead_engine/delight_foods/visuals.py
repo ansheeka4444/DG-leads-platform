@@ -1,6 +1,7 @@
 """
-Persona banners for Delight Foods emails and WhatsApp: the persona's colour, label and
-headline next to a collage of its real products (photos from delightfoods.com).
+Persona cards for Delight Foods emails and WhatsApp, in the style of the Dhampur Green persona cards:
+logo and tagline, numbered persona tag, a short serif headline, a lifestyle photo of the persona's
+products (from delightfoods.com) and the featured pack with its name.
 
     banner(slug, "email")    1200 x 630 JPEG (email header, Facebook / LinkedIn link image)
     banner(slug, "square")   1080 x 1080 JPEG (WhatsApp, Instagram)
@@ -80,11 +81,11 @@ S = "https://cdn.shopify.com/s/files/1/0866/7250/7175/files/"
 # Hand-picked photos per persona: real Delight Foods product shots with no printed claims,
 # no other brands and no repeats. Index 0 is the hero.
 CURATED = {
-    "corporate-gifting": ["Dry-Fruit-Sohan-Halwa-400g-lifestyle1..webp", "Kesar-Angoori-Petha-350g-Lifestyle-Images-4.webp", "Mawa-burfi-350g-lifestyle-Images-4.webp"],
-    "weddings-events": ["Kesar-Angoori-Petha-350g-Lifestyle-Images-4.webp", "Dry-Fruit-Sohan-Halwa-400g-lifestyle1..webp", "pomelli_photoshoot_image_1_1_0813.webp"],
+    "corporate-gifting": ["Mawa-burfi-350g-lifestyle-Images-4.webp", "Dry-Fruit-Sohan-Halwa-400g-lifestyle1..webp", "Kesar-Angoori-Petha-350g-Lifestyle-Images-4.webp"],
+    "weddings-events": ["pomelli_photoshoot_image_1_1_0519.webp", "Kesar-Angoori-Petha-350g-Lifestyle-Images-4.webp", "Dry-Fruit-Sohan-Halwa-400g-lifestyle1..webp"],
     "hotels-restaurants": ["pomelli_photoshoot_image_1_1_0625_12.webp", "pomelli_photoshoot_image_1_1_0813.webp", "Manathakkali-keerai-Thokku-300gm-Lifestyle-5.webp"],
-    "retail-partners": ["pomelli_photoshoot_image_1_1_0625_10.webp", "pomelli_photoshoot_image_1_1_1113_1.webp", "pomelli_photoshoot_image_1_1_0616.webp"],
-    "ghar-ka-swaad": ["pomelli_photoshoot_image_1_1_1130.webp", "Bikaneri-Bhujia-800gm-Lifestyle-4.webp", "Bhakarwadi-300g-lifestyle-images-4.webp"],
+    "retail-partners": ["Bhakarwadi-300g-lifestyle-images-4.webp", "pomelli_photoshoot_image_1_1_0625_10.webp", "pomelli_photoshoot_image_1_1_1113_1.webp"],
+    "ghar-ka-swaad": ["Bikaneri-Bhujia-800gm-Lifestyle-4.webp", "Kesar-Angoori-Petha-350g-Lifestyle-Images-4.webp", "pomelli_photoshoot_image_1_1_1130.webp"],
     "chai-time": ["pomelli_photoshoot_image_1_1_1130.webp", "Achari-Mathri-300g-lifestyle-4.webp", "Bikaneri-Bhujia-800gm-Lifestyle-4.webp"],
     "mindful-snacker": ["pomelli_photoshoot_image_1_1_1113_1.webp", "pomelli_photoshoot_image_1_1_0727_2.webp", "Sugar-Free-Anjeer-Bite-200gm-Lifestyle-Images-4.webp"],
     "after-meal": ["pomelli_photoshoot_image_1_1_0613_3.webp", "pomelli_photoshoot_image_1_1_0519.webp", "pomelli_photoshoot_image_1_1_0515.webp"],
@@ -175,63 +176,131 @@ def _cta(draw, x, y, text, color, size):
     return y + size + 2 * pad_y
 
 
+# Card style (same family as the Dhampur Green persona cards): logo + tagline top-left, numbered persona tag
+# top-right, a short serif headline, a full-height lifestyle photo, and the featured pack with its name.
+HEADLINES = {
+    "ghar-ka-swaad": "Home tastes like this.",
+    "south-indian-kitchen": "Mylapore, now in a jar.",
+    "festive-gifting": "Every festival starts with a mithai box.",
+    "chai-time": "Chai ready? So is the bhakarwadi.",
+    "mindful-snacker": "Small packs. Big desi flavour.",
+    "after-meal": "Khaane ke baad, kuch meetha?",
+    "heritage-pantry": "Nani's pantry, restocked.",
+    "corporate-gifting": "Gifts your team will actually open.",
+    "weddings-events": "Shagun boxes, sorted.",
+    "hotels-restaurants": "The last bite your guests remember.",
+    "retail-partners": "Bestsellers from every corner of India.",
+}
+# Pack names for the photos above (matched on part of the file name).
+CAPTIONS = [
+    ("Achari-Mathri", "Achari Mathri (300 g)"), ("Bhakarwadi-300g", "Bhakarwadi (300 g)"),
+    ("Bikaneri-Bhujia", "Bikaneri Bhujia"), ("Dry-Fruit-Sohan-Halwa", "Dry-Fruit Sohan Halwa (400 g)"),
+    ("Gobindobhog", "Gobindobhog Rice (1 kg)"), ("Kesar-Angoori-Petha", "Kesar Angoori Petha (350 g)"),
+    ("Manathakkali", "Manathakkali Keerai Thokku (300 g)"), ("Mawa-burfi", "Mawa Burfi (350 g)"),
+    ("Anjeer-Bite", "Anjeer Bite (200 g)"), ("palm_candy", "Palm Candy Tal Mishri (350 g)"),
+    ("0509_6", "Vangi Bhath Powder (250 g)"), ("0515", "Gulkand Meetha Paan"), ("0519", "Calcutta & Banarasi Paan"),
+    ("0613_3", "Calcutta, Banarasi & Jaipuri Paan"), ("0616", "Adyar Paruppu Podi (200 g)"),
+    ("0625_", "Pulikachal Rice Mix (500 g)"), ("0727_2", "Jaggery Gulkand (300 g)"), ("0813", "Gur Saunf (250 g)"),
+    ("1113_1", "Beetroot Chips (200 g)"), ("1130", "Bhakarwadi (300 g)"),
+]
+TAGLINE = "Traditions on your plate"
+INK = (52, 22, 34)
+CREAM = (255, 249, 242)
+
+
+def caption(url):
+    return next((name for key, name in CAPTIONS if key in url), "")
+
+
+def _fade(canvas, x0, width):
+    """Blend the photo's left edge into the cream text side."""
+    band = Image.new("RGB", (width, canvas.height), CREAM)
+    mask = Image.linear_gradient("L").rotate(-90).resize((width, canvas.height))  # 255 at left -> 0 at right
+    canvas.paste(band, (x0, 0), mask)
+
+
+def _thumb(canvas, url, x, y, size, radius=18):
+    img = _photo(url, (size, size))
+    m = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, size - 1, size - 1], radius=radius, fill=255)
+    border = Image.new("RGB", (size + 12, size + 12), (255, 255, 255))
+    bm = Image.new("L", border.size, 0)
+    ImageDraw.Draw(bm).rounded_rectangle([0, 0, border.width - 1, border.height - 1], radius=radius + 6, fill=255)
+    shadow = Image.new("RGBA", (border.width + 16, border.height + 16), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle([8, 12, border.width + 8, border.height + 12], radius=radius + 6, fill=(60, 30, 20, 60))
+    canvas.paste(shadow, (x - 8, y - 6), shadow)
+    canvas.paste(border, (x - 6, y - 6), bm)
+    canvas.paste(img, (x, y), m)
+
+
 def build(slug, kind="email"):
     p = personas.get(slug)
     if not p:
         raise KeyError(slug)
     w, h = SIZES[kind]
     color = _hex(p["color"])
-    deep = tuple(int(c * 0.78) for c in color)
-    cream = (255, 248, 241)
-    canvas = Image.new("RGB", (w, h), cream)
+    canvas = Image.new("RGB", (w, h), CREAM)
     draw = ImageDraw.Draw(canvas)
     photos = banner_photos(slug)
-    points = POINTS.get(slug) or []
-    cta = CTA["b2b" if p["type"] == "b2b" else "b2c"]
+    number = list(personas.PERSONAS).index(slug) + 1
+    square = kind == "square"
 
-    if kind == "email":
-        panel_w = int(w * 0.47)
-        draw.rectangle([0, 0, panel_w, h], fill=color)
-        draw.rectangle([0, h - 6, panel_w, h], fill=deep)
-        _paste_photos(canvas, photos, (panel_w + 8, 8, w - 8, h - 8))
-        x, y, text_w = 52, 44, panel_w - 92
-        label_size, head_size, head_lines, point_size, cta_size, logo_w = 22, 48, 3, 22, 21, 104
-    else:
-        photo_h = int(h * 0.50)
-        _paste_photos(canvas, photos, (8, 8, w - 8, photo_h))
-        draw.rectangle([0, photo_h + 8, w, h], fill=color)
-        x, y, text_w = 60, photo_h + 48, w - 120
-        label_size, head_size, head_lines, point_size, cta_size, logo_w = 24, 56, 2, 26, 26, 120
+    # photo: right side, full height, faded into the cream on its left edge
+    photo_x = int(w * (0.44 if square else 0.42))
+    if photos:
+        canvas.paste(_photo(photos[0], (w - photo_x, h)), (photo_x, 0))
+        _fade(canvas, photo_x, int(w * 0.16))
+    draw = ImageDraw.Draw(canvas)
 
-    white = (255, 255, 255)
-    draw.text((x, y), p["label"].upper(), font=_font("segoeuib.ttf", label_size), fill=(255, 232, 214))
-    y += int(label_size * 1.9)
-    font, lines = _fit(draw, p["headline"], "georgiab.ttf", head_size, text_w, head_lines)
-    for line in lines:
-        draw.text((x, y), line, font=font, fill=white)
-        y += int(font.size * 1.16)
-    y += int(point_size * 0.8)
-    pf = _font("segoeui.ttf", point_size)
-    for line in points:
-        r = point_size // 4
-        cy = y + point_size // 2 + 3
-        draw.ellipse([x, cy - r, x + 2 * r, cy + r], fill=(255, 214, 150))
-        draw.text((x + 2 * r + 12, y), line, font=pf, fill=white)
-        y += int(point_size * 1.55)
-    y += int(point_size * 0.6)
-    _cta(draw, x, y, cta, deep, cta_size)
-
-    # footer: logo chip + website
-    logo = _logo(logo_w)
+    m = 44 if not square else 52
+    # logo + tagline
+    logo = _logo(190 if not square else 210)
+    y = m
     if logo:
-        chip = Image.new("RGBA", (logo.width + 20, logo.height + 14), (255, 255, 255, 255))
-        chip.paste(logo, (10, 7), logo)
-        fx = w - chip.width - 28 if kind == "square" else x
-        fy = h - chip.height - 26
-        canvas.paste(chip, (fx, fy), chip)
-        if kind == "email":
-            draw.text((fx + chip.width + 16, fy + chip.height // 2 - 14), "delightfoods.com",
-                      font=_font("segoeuib.ttf", 22), fill=white)
+        canvas.paste(logo, (m, y), logo)
+        y += logo.height + 6
+    draw.text((m + 2, y), TAGLINE, font=_font("segoeui.ttf", 19 if not square else 22), fill=(120, 90, 96))
+
+    # persona tag, top right
+    tag = f"{number}. {p['label']}"
+    tf = _font("segoeuib.ttf", 21 if not square else 25)
+    tw = draw.textlength(tag, font=tf)
+    pad = 16
+    tx1, ty0 = w - m + 10, m - 6
+    tx0 = tx1 - tw - 2 * pad
+    draw.rounded_rectangle([tx0, ty0, tx1, ty0 + tf.size + 18], radius=8, fill=color)
+    draw.text((tx0 + pad, ty0 + 6), tag, font=tf, fill=(255, 255, 255))
+
+    # headline: as large as fits between the tagline and the featured pack
+    size = 150 if not square else 210
+    ty = h - size - (40 if not square else 56)
+    text_w = photo_x - m - 24
+    head = HEADLINES.get(slug) or p["headline"]
+    hy = y + (40 if not square else 70)
+    fs = 62 if not square else 80
+    while True:
+        font, lines = _fit(draw, head, "georgiab.ttf", fs, text_w, 4 if square else 3)
+        if len(lines) * font.size * 1.14 <= ty - hy - 24 or fs <= 30:
+            break
+        fs -= 2
+    for line in lines:
+        draw.text((m, hy), line, font=font, fill=INK)
+        hy += int(font.size * 1.14)
+
+    # featured pack + its name, bottom left
+    pick = photos[1] if len(photos) > 1 else (photos[0] if photos else None)
+    if pick:
+        _thumb(canvas, pick, m + 4, ty, size)
+        name = caption(pick).replace(" g)", " g)").replace(" kg)", " kg)")
+        cf = _font("segoeuib.ttf", 21 if not square else 26)
+        cx = m + size + 26
+        cy = ty + size - (78 if not square else 96)
+        if name:
+            nfont, nlines = _fit(draw, name, "segoeuib.ttf", cf.size, photo_x - cx - 10, 2)
+            for line in nlines:
+                draw.text((cx, cy), line, font=nfont, fill=INK)
+                cy += int(nfont.size * 1.25)
+        draw.text((cx, cy + 6), "delightfoods.com", font=_font("segoeui.ttf", cf.size - 2), fill=color)
 
     BANNER_DIR.mkdir(parents=True, exist_ok=True)
     out = path_for(slug, kind)

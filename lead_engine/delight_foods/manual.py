@@ -10,7 +10,7 @@ automatic email sequence so it never gets both.
 from datetime import datetime, timedelta
 from urllib.parse import quote, urlencode
 
-from . import config, mailer, outreach, store
+from . import config, gmail, mailer, outreach, store
 
 GAPS_DAYS = {1: 3, 2: 4}          # days after step N before follow-up N+1
 LAST_STEP = 3                     # first email + 2 follow-ups
@@ -72,7 +72,8 @@ def info(lead):
     return {"label": label, "tone": tone, "step": step, "next_step": nxt if can_email else None,
             "button": STEP_LABEL.get(nxt or 0, ""), "approached_at": lead.get("manual_at"),
             "next_at": lead.get("manual_next_at"), "due": due,
-            "gmail": gmail_link(lead, nxt) if can_email else None, "whatsapp": wa}
+            "gmail": gmail_link(lead, nxt) if can_email else None, "whatsapp": wa,
+            "draft_ready": gmail.connected()}
 
 
 def mark(lead_id, step):
@@ -116,3 +117,112 @@ def followups(limit=30):
             "approached_today": store.one("SELECT COUNT(*) n FROM activities WHERE channel='email' AND "
                                           "(action='approached' OR action LIKE 'followup_%') AND created_at >= ?",
                                           (datetime.now().strftime("%Y-%m-%d"),))["n"]}
+
+
+def draft(lead_id, step):
+    """support@ Gmail connected: put the email (persona picture inline + text) into Gmail Drafts, mark the step,
+    and return the link that opens the draft. The person checks it and presses Send."""
+    init()
+    lead = store.one("SELECT * FROM leads WHERE id=?", (lead_id,))
+    if not lead:
+        raise ValueError("Lead not found.")
+    step = int(step)
+    if step != _next_step(lead) or not info(lead)["next_step"]:
+        raise ValueError("This email was already prepared, or the lead does not need it now.")
+    msg = mailer.build_message({**lead, "first_subject": lead.get("manual_subject"),
+                                "first_message_id": lead.get("first_message_id") if step > 1 else None},
+                               step, banner=True)
+    if step > 1 and not msg["Subject"].lower().startswith("re:"):
+        msg.replace_header("Subject", "Re: " + msg["Subject"])
+    _, url = gmail.create_draft(msg)
+    if step == 1:
+        with store.connect() as con:
+            con.execute("UPDATE leads SET first_message_id=? WHERE id=? AND COALESCE(email_step,0)=0",
+                        (msg["Message-ID"], lead_id))
+    return {**mark(lead_id, step), "url": url}
+
+
+# ------------------------------------------------------------------ "Email with banner" window
+
+def _lead(lead_id):
+    init()
+    lead = store.one("SELECT * FROM leads WHERE id=?", (lead_id,))
+    if not lead:
+        raise ValueError("Lead not found.")
+    return lead
+
+
+def template(lead_id, persona=None, step=None, signature=None):
+    """Editable email for the Studio window: template = the persona, step = first email or follow-up."""
+    from . import personas, visuals
+    lead = _lead(lead_id)
+    slug = persona if persona in personas.PERSONAS else (lead.get("persona") or "corporate-gifting")
+    step = int(step or info(lead)["next_step"] or _next_step(lead) or 1)
+    subject, text, _ = mailer.compose({**lead, "persona": slug, "first_subject": lead.get("manual_subject")}, step)
+    if step > 1 and not subject.lower().startswith("re:"):
+        subject = "Re: " + subject
+    signature = (signature or "").strip()
+    if signature and signature != mailer.FROM_NAME:
+        text = text.replace(f"Warm regards,\n{mailer.FROM_NAME}", f"Warm regards,\n{signature}")
+    options = mailer.mailbox_options()
+    return {"lead_id": lead["id"], "step": step, "step_label": STEP_LABEL.get(step, ""), "to": lead.get("email") or "",
+            "subject": subject, "message": text, "persona": slug, "signature": signature or mailer.FROM_NAME,
+            "business": lead.get("business_name") or lead.get("contact_name") or "",
+            "category": lead.get("category") or "", "from_options": options,
+            "default_from": next((o["value"] for o in options if o["ready"]), options[0]["value"]),
+            "headline": visuals.HEADLINES.get(slug, ""), "banner": f"/banner/{slug}_email.jpg",
+            "gmail_connected": gmail.connected(), "outreach": info(lead)}
+
+
+def preview_html(text, persona, business):
+    """The email body as the lead will see it, with the banner as a normal image link (Studio preview)."""
+    from . import personas
+    slug = persona if persona in personas.PERSONAS else "corporate-gifting"
+    return mailer.render_html(text, slug, business or "your business").replace("cid:banner", f"/banner/{slug}_email.jpg")
+
+
+def send_custom(lead_id, data, mode="send"):
+    """mode "send": send now from the chosen mailbox; "gmail": put it into the support@ Gmail Drafts and
+    return its link (Gmail login), or a Gmail compose link with the text. Marks the lead approached."""
+    from . import personas
+    lead = _lead(lead_id)
+    to = str(data.get("to") or "").strip()
+    subject = str(data.get("subject") or "").strip()
+    text = str(data.get("message") or "").replace("\r\n", "\n").strip()
+    slug = data.get("persona") if data.get("persona") in personas.PERSONAS else (lead.get("persona") or "corporate-gifting")
+    step = int(data.get("step") or _next_step(lead) or 1)
+    if "@" not in to or not subject or not text:
+        raise ValueError("To, Subject and Message are all needed.")
+    if lead.get("unsubscribed"):
+        raise ValueError("This lead asked not to be emailed (STOP).")
+    if step == 1 and int(lead.get("manual_step") or 0) == 0 and _address_taken(lead):
+        raise ValueError("This email address was already emailed through another lead.")
+    business = lead.get("business_name") or "your business"
+    in_reply = lead.get("first_message_id") if step > 1 else None
+    result = {}
+    if mode == "gmail" and not gmail.connected():
+        query = {"authuser": config.email(), "view": "cm", "fs": "1", "to": to, "su": subject, "body": text}
+        result["url"] = "https://mail.google.com/mail/?" + urlencode(query, quote_via=quote)
+        result["picture_in_email"] = False
+    else:
+        account = "gmail" if mode == "gmail" else (data.get("from") or None)
+        msg, cfg = mailer.custom_message(to, subject, text, slug, business, account,
+                                         str(data.get("signature") or "").strip() or mailer.FROM_NAME, in_reply)
+        if mode == "gmail":
+            _, result["url"] = gmail.create_draft(msg)
+        else:
+            mailer._deliver(msg, cfg)
+            result["sent_from"] = cfg["from_email"]
+        result["picture_in_email"] = True
+        if step == 1:
+            with store.connect() as con:
+                con.execute("UPDATE leads SET first_message_id=? WHERE id=? AND COALESCE(email_step,0)=0",
+                            (msg["Message-ID"], lead_id))
+    if step == _next_step(lead):
+        mark(lead_id, step)
+        if step == 1:
+            with store.connect() as con:
+                con.execute("UPDATE leads SET manual_subject=? WHERE id=?", (subject, lead_id))
+    if mode == "send":
+        store.log_activity(lead_id, "email", "sent_by_hand", f"{result['sent_from']} → {to}: {subject}"[:300])
+    return {**result, "outreach": info(_lead(lead_id))}

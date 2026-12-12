@@ -39,7 +39,7 @@ from html import escape
 from urllib.parse import quote
 
 from .. import emailer, reply_tracker
-from . import fit, config, outreach, personas, store, visuals
+from . import fit, config, gmail, outreach, personas, store, visuals
 
 log = logging.getLogger("delight.mailer")
 
@@ -85,25 +85,110 @@ def save_settings(auto=None, daily_limit=None):
     return status()
 
 
-def smtp_settings():
-    """The sending mailbox: support@delightfoods.com if its App Password is in .env, else care@."""
-    cfg = dict(emailer.email_settings(ACCOUNT))
+def _mailbox_configs():
+    """Every mailbox that can send, best first: support@ connected with Login with Google (gmail.py),
+    support@ with an App Password in .env, then care@ (with Reply-To support@)."""
+    base = dict(emailer.email_settings(ACCOUNT))
+    base["oauth"] = False
+    out = []
+    if gmail.connected():
+        out.append({**base, "account": "gmail", "username": gmail.address(), "password": "",
+                    "from_email": gmail.address(), "host": "smtp.gmail.com", "port": 587, "oauth": True})
     user = os.getenv("SMTP_USERNAME_DELIGHT", "").strip()
     password = os.getenv("SMTP_PASSWORD_DELIGHT", "")
-    own = bool(user and password)
-    if own:
-        cfg.update(account="delight", username=user, password=password,
-                   from_email=os.getenv("EMAIL_FROM_DELIGHT", user).strip())
-    cfg["own"] = own
-    cfg["reply_to"] = [config.email()] if own else [config.email(), cfg["from_email"]]
-    return cfg
+    if user and password:
+        out.append({**base, "account": "delight", "username": user, "password": password,
+                    "from_email": os.getenv("EMAIL_FROM_DELIGHT", user).strip()})
+    out.append(base)
+    for cfg in out:
+        cfg["own"] = cfg["account"] in ("gmail", "delight")
+        same = cfg["from_email"].lower() == config.email().lower()
+        cfg["reply_to"] = [cfg["from_email"]] if same else [config.email(), cfg["from_email"]]
+        cfg["ready"] = cfg["mode"] != "smtp" or cfg["oauth"] or bool(cfg["username"] and cfg["password"])
+    return out
+
+
+def smtp_settings(account=None):
+    configs = _mailbox_configs()
+    if account:
+        for cfg in configs:
+            if cfg["account"] == account:
+                return cfg
+        raise ValueError("That mailbox is not connected.")
+    return configs[0]
+
+
+def mailbox_options():
+    how = {"gmail": "Gmail login", "delight": "App Password"}
+    return [{"value": c["account"], "address": c["from_email"], "ready": c["ready"],
+             "label": f"{c['from_email']}" + (f" · {how[c['account']]}" if c["account"] in how else
+                                               " · replies go to " + config.email())}
+            for c in _mailbox_configs()]
+
+
+def render_html(text, slug, business, banner=True, reply_to=None):
+    """HTML email from plain text: blank line = new paragraph, lines starting with "- " = bullet points;
+    the persona banner on top and the persona's buttons below."""
+    p = personas.get(slug) or personas.get("corporate-gifting")
+    b2b = p["type"] == "b2b"
+    reply_to = reply_to or config.email()
+    page = f"{config.STORE_URL}/?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
+    if b2b and slug != "retail-partners":
+        page = f"{config.STORE_URL}/pages/bulk-orders?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
+    blocks = []
+    for block in text.strip().split("\n\n"):
+        lines = block.split("\n")
+        bullets = [l for l in lines if l.lstrip().startswith(("- ", "• "))]
+        if bullets:
+            head = [l for l in lines if l not in bullets]
+            if head:
+                blocks.append(f'<p style="margin:0 0 8px">{"<br>".join(escape(l) for l in head)}</p>')
+            blocks.append('<ul style="margin:0 0 14px;padding-left:22px">' +
+                          "".join(f'<li style="margin:0 0 4px">{escape(l.lstrip()[2:])}</li>' for l in bullets) + "</ul>")
+        else:
+            blocks.append(f'<p style="margin:0 0 14px">{"<br>".join(escape(l) for l in lines)}</p>')
+    sample = f"mailto:{reply_to}?subject={quote('SAMPLE - ' + business)}&body={quote('Please send a tasting box.')}"
+    cta = (f'<a href="{escape(sample)}" style="background:{p["color"]};color:#fff;text-decoration:none;padding:12px 20px;'
+           f'border-radius:8px;font-weight:600;display:inline-block;margin-right:8px">Get a free tasting box</a>' if b2b else "") + \
+          (f'<a href="{escape(page)}" style="background:#fff;color:{p["color"]};text-decoration:none;padding:11px 19px;'
+           f'border:2px solid {p["color"]};border-radius:8px;font-weight:600;display:inline-block">'
+           f'{"See the range" if b2b else "Shop the picks"}</a>')
+    img = ('<img src="cid:banner" width="600" alt="' + escape(p["headline"]) +
+           '" style="width:100%;max-width:600px;display:block;border-radius:10px 10px 0 0">') if banner else ""
+    return f"""<!doctype html><html><body style="margin:0;background:#f6f1ee;font-family:Segoe UI,Arial,sans-serif;color:#2a1420">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:10px">
+<tr><td>{img}</td></tr><tr><td style="padding:26px 28px 10px;font-size:15px;line-height:1.6">{"".join(blocks)}</td></tr>
+<tr><td style="padding:0 28px 28px">{cta}</td></tr></table></td></tr></table></body></html>"""
+
+
+def custom_message(to, subject, text, slug, business, account=None, sender_name=FROM_NAME, in_reply_to=None):
+    """A hand-edited email (Studio > Email with banner), persona banner inline."""
+    cfg = smtp_settings(account)
+    msg = EmailMessage()
+    msg["From"] = formataddr((sender_name or FROM_NAME, cfg["from_email"]))
+    msg["Reply-To"] = ", ".join(formataddr((sender_name or FROM_NAME, a)) for a in cfg["reply_to"])
+    msg["To"] = to
+    msg["Subject"] = subject
+    msg["Message-ID"] = make_msgid(domain=cfg["from_email"].split("@")[-1] or "delightfoods.com")
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = in_reply_to
+    msg.set_content(text)
+    msg.add_alternative(render_html(text, slug, business, True, ",".join(cfg["reply_to"])), subtype="html")
+    path = visuals.banner(slug, "email")
+    msg.get_payload()[1].add_related(path.read_bytes(), "image", "jpeg", cid="<banner>")
+    return msg, cfg
 
 
 def imap_boxes():
     """Every mailbox replies can arrive in: support@ (when connected) and care@ (earlier emails)."""
     boxes = []
     cfg = smtp_settings()
-    if cfg["own"] and cfg["mode"] == "smtp":
+    if cfg["oauth"]:
+        boxes.append({"account": "gmail", "host": "imap.gmail.com", "username": cfg["username"], "password": "",
+                      "enabled": True, "oauth": True})
+    elif cfg["own"] and cfg["mode"] == "smtp":
         boxes.append({"account": "delight", "host": os.getenv("IMAP_HOST_DELIGHT", "imap.gmail.com").strip(),
                       "username": cfg["username"], "password": cfg["password"], "enabled": True})
     care = reply_tracker.imap_settings(ACCOUNT)
@@ -114,7 +199,7 @@ def imap_boxes():
 
 def mailbox():
     cfg = smtp_settings()
-    ready = cfg["mode"] != "smtp" or bool(cfg["username"] and cfg["password"])
+    ready = cfg["mode"] != "smtp" or cfg["oauth"] or bool(cfg["username"] and cfg["password"])
     return {"address": cfg["from_email"], "reply_to": ", ".join(cfg["reply_to"]), "mode": cfg["mode"],
             "ready": ready, "own": cfg["own"]}
 
@@ -131,7 +216,7 @@ def _first_name(lead):
     return name if name and len(name) > 1 else ""
 
 
-def compose(lead, step):
+def compose(lead, step, banner=None):
     """(subject, text, html) for this lead and step."""
     slug = lead.get("persona") or "corporate-gifting"
     p = personas.get(slug)
@@ -168,7 +253,7 @@ def compose(lead, step):
            f'border:2px solid {p["color"]};border-radius:8px;font-weight:600;display:inline-block">'
            f'{"See the range" if b2b else "Shop the picks"}</a>')
     banner = '<img src="cid:banner" width="600" alt="' + escape(p["headline"]) + \
-             '" style="width:100%;max-width:600px;display:block;border-radius:10px 10px 0 0">' if step == 1 else ""
+             '" style="width:100%;max-width:600px;display:block;border-radius:10px 10px 0 0">' if (banner or (banner is None and step == 1)) else ""
     html = f"""<!doctype html><html><body style="margin:0;background:#f6f1ee;font-family:Segoe UI,Arial,sans-serif;color:#2a1420">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 10px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:10px">
@@ -177,9 +262,9 @@ def compose(lead, step):
     return subject, text, html
 
 
-def build_message(lead, step, to=None):
+def build_message(lead, step, to=None, banner=None):
     cfg = smtp_settings()
-    subject, text, html = compose(lead, step)
+    subject, text, html = compose(lead, step, banner)
     msg = EmailMessage()
     msg["From"] = formataddr((FROM_NAME, cfg["from_email"]))
     msg["Reply-To"] = ", ".join(formataddr((FROM_NAME, a)) for a in cfg["reply_to"])
@@ -191,21 +276,26 @@ def build_message(lead, step, to=None):
         msg["References"] = lead["first_message_id"]
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
-    if step == 1:
+    if banner or (banner is None and step == 1):
         path = visuals.banner(lead.get("persona") or "corporate-gifting", "email")
         msg.get_payload()[1].add_related(path.read_bytes(), "image", "jpeg", cid="<banner>")
     return msg
 
 
-def _deliver(msg):
-    cfg = smtp_settings()
+def _deliver(msg, cfg=None):
+    cfg = cfg or smtp_settings()
     if cfg["mode"] != "smtp":
         emailer.OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
         (emailer.OUTBOX_DIR / f"delight_{int(time.time() * 1000)}.eml").write_bytes(bytes(msg))
         return "mock"
     with smtplib.SMTP(cfg["host"], cfg["port"], timeout=40) as smtp:
         smtp.starttls()
-        smtp.login(cfg["username"], cfg["password"])
+        if cfg["oauth"]:
+            auth = gmail.xoauth2()
+            smtp.ehlo()
+            smtp.auth("XOAUTH2", lambda challenge=None: auth if challenge is None else "")
+        else:
+            smtp.login(cfg["username"], cfg["password"])
         smtp.send_message(msg)
     return "smtp"
 
@@ -407,7 +497,11 @@ def check_replies(days=14):
     for imap in boxes:
         box = imaplib.IMAP4_SSL(imap["host"], 993, timeout=30)
         try:
-            box.login(imap["username"], imap["password"])
+            if imap.get("oauth"):
+                auth = gmail.xoauth2().encode()
+                box.authenticate("XOAUTH2", lambda _: auth)
+            else:
+                box.login(imap["username"], imap["password"])
             box.select("INBOX", readonly=True)
             typ, data = box.search(None, f'(SINCE "{since:%d-%b-%Y}")')
             ids = (data[0] or b"").split()[-1500:] if typ == "OK" else []
