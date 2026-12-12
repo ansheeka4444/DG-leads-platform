@@ -39,10 +39,30 @@ def _migrate():
 
 
 def client():
-    cid = os.getenv("DELIGHT_GOOGLE_CLIENT_ID", "").strip() or str(store.get_setting("social_google_client_id", "") or "")
-    secret = (os.getenv("DELIGHT_GOOGLE_CLIENT_SECRET", "").strip()
-              or str(store.get_setting("social_google_client_secret", "") or ""))
+    """The mailboxes' own Google login app (Delight Foods Studio project). Kept apart from the YouTube one,
+    so connecting mailboxes never disturbs the YouTube channel."""
+    own = (str(store.get_setting("delight_gmail_client_id", "") or ""), str(store.get_setting("delight_gmail_client_secret", "") or ""))
+    if all(own):
+        cid, secret = own
+    else:
+        cid = os.getenv("DELIGHT_GOOGLE_CLIENT_ID", "").strip() or str(store.get_setting("social_google_client_id", "") or "")
+        secret = (os.getenv("DELIGHT_GOOGLE_CLIENT_SECRET", "").strip()
+                  or str(store.get_setting("social_google_client_secret", "") or ""))
     return cid.strip(), secret.strip()
+
+
+def own_client():
+    return bool(store.get_setting("delight_gmail_client_id", "") and store.get_setting("delight_gmail_client_secret", ""))
+
+
+def set_client(client_id, client_secret):
+    client_id, client_secret = (client_id or "").strip(), (client_secret or "").strip()
+    if not client_id.endswith(".apps.googleusercontent.com"):
+        raise ValueError("That does not look like a Google Client ID (it ends with .apps.googleusercontent.com).")
+    if len(client_secret) < 10:
+        raise ValueError("Paste the Client Secret too.")
+    store.set_setting("delight_gmail_client_id", client_id)
+    store.set_setting("delight_gmail_client_secret", client_secret)
 
 
 def creds(slot):
