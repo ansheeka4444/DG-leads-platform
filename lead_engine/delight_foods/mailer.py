@@ -1,9 +1,13 @@
 """
 Automated Delight Foods email funnel, under the name "Team Delight Foods".
 
-Sending mailbox: support@delightfoods.com once SMTP_USERNAME_DELIGHT / SMTP_PASSWORD_DELIGHT (a Google
-Workspace App Password) are in .env. Until then it sends through care@dhampurgreen.com with
-Reply-To support@delightfoods.com (care@ is kept in Reply-To so STOP / SAMPLE replies are still read).
+Sends only from Delight Foods' own mailboxes (Mailbox 1-5 in gmail.py, e.g. support@delightfoods.com,
+connected with Login with Google). It never uses the Dhampur Green mailboxes (care@ / horeca@) or their
+.env SMTP settings; with no Delight mailbox connected, nothing is sent.
+
+Send-from mode (Studio): "split" = one email per lead, shared across the connected mailboxes (the one with
+most room today); "every" = each lead gets the email from every connected mailbox; "mailboxN" = only that one.
+Each mailbox has its own daily limit.
 
 Sequence per lead with an email address:
     step 1  persona email with the persona banner (inline image) and a one-word reply offer
@@ -13,11 +17,9 @@ A reply stops the sequence: SAMPLE / CATALOGUE / PRICE -> "interested", STOP -> 
 anything else -> "replied". Auto-replies and bounces are ignored.
 
 Guard rails
-  * a daily limit (default 40) and sending hours (10:00-19:00), shared by every process
-  * a business that Dhampur Green emailed in the last 7 days waits, so one mailbox never sends
-    two brands to the same inbox in the same week
+  * a daily limit per mailbox (default 40) and sending hours (10:00-19:00), shared by every process
   * each send claims the lead first (SQLite), so two servers running this never double-send
-  * EMAIL_MODE=mock in .env writes .eml files instead of sending
+  * DELIGHT_EMAIL_MODE=mock in .env writes .eml files instead of sending
 
 python -m lead_engine.delight_foods.mailer --test you@example.com    send step 1 of a persona to yourself
 """
@@ -29,7 +31,6 @@ import logging
 import os
 import re
 import smtplib
-import sqlite3
 import threading
 import time
 from datetime import datetime, timedelta
@@ -43,17 +44,15 @@ from . import fit, config, gmail, outreach, personas, store, visuals
 
 log = logging.getLogger("delight.mailer")
 
-ACCOUNT = "care"
 FROM_NAME = "Team Delight Foods"
 GAPS_DAYS = {1: 4, 2: 6}           # days to wait after step N before step N+1
 LAST_STEP = 3
-DHAMPUR_QUIET_DAYS = 7
 EXTRA_COLUMNS = {"email_step": "INTEGER DEFAULT 0", "next_email_at": "TEXT", "unsubscribed": "INTEGER DEFAULT 0",
                  "email_claim": "TEXT", "first_subject": "TEXT", "first_message_id": "TEXT",
                  "email_priority": "INTEGER DEFAULT 0",
                  # hand-sent from Gmail (manual.py); such a lead is not started on the automatic sequence
                  "manual_step": "INTEGER DEFAULT 0", "manual_next_at": "TEXT", "manual_subject": "TEXT",
-                 "manual_at": "TEXT"}
+                 "manual_at": "TEXT", "email_mailbox": "INTEGER"}
 INTEREST = re.compile(r"\b(sample|catalogue|catalog|price|prices|rate|rates|interested|quote|call me|send)\b", re.I)
 STOP = re.compile(r"\b(stop|unsubscribe|not interested|remove me|don'?t (email|mail)|no thanks)\b", re.I)
 
@@ -70,60 +69,100 @@ def init():
         con.execute("CREATE INDEX IF NOT EXISTS ix_leads_email_due ON leads(email_step, next_email_at)")
 
 
+SEND_MODES = ("split", "every") + tuple(f"mailbox{n}" for n in gmail.SLOTS)
+
+
 def settings():
+    slots = gmail.connected_slots()
+    mode = store.get_setting("email_send_mode", "split")
     return {"auto": bool(store.get_setting("email_auto", False)),
-            "daily_limit": int(store.get_setting("email_daily_limit", 40)),
+            "send_mode": mode if mode in SEND_MODES else "split",
+            # what one day can send: every mailbox's limit (split) / the smallest (every) / that one
+            "daily_limit": _per_day(mode, slots),
             "start_hour": int(store.get_setting("email_start_hour", 10)),
             "end_hour": int(store.get_setting("email_end_hour", 19))}
 
 
-def save_settings(auto=None, daily_limit=None):
+def _per_day(mode, slots):
+    if not slots:
+        return 0
+    if mode == "every":
+        return min(gmail.limit(s) for s in slots)
+    if mode.startswith("mailbox"):
+        n = int(mode[7:])
+        return gmail.limit(n) if n in slots else 0
+    return sum(gmail.limit(s) for s in slots)
+
+
+def save_settings(auto=None, daily_limit=None, send_mode=None, mailbox_limits=None):
+    """daily_limit (old "Email all" prompt) = emails per day per mailbox, for every connected mailbox."""
     if auto is not None:
         store.set_setting("email_auto", bool(auto))
+    if send_mode is not None:
+        if send_mode not in SEND_MODES:
+            raise ValueError("Unknown send-from choice.")
+        store.set_setting("email_send_mode", send_mode)
     if daily_limit is not None:
-        store.set_setting("email_daily_limit", max(0, min(int(daily_limit), 300)))
+        slots = gmail.connected_slots() or list(gmail.SLOTS)
+        mode = send_mode or store.get_setting("email_send_mode", "split")
+        per = int(daily_limit)
+        if mode == "split" and gmail.connected_slots():
+            per = max(1, -(-per // len(slots)))  # the day's total shared across the mailboxes
+        for slot in slots:
+            gmail.set_limit(slot, per)
+    for slot, value in (mailbox_limits or {}).items():
+        gmail.set_limit(int(slot), value)
     return status()
 
 
-def _mailbox_configs():
-    """Every mailbox that can send, best first: support@ connected with Login with Google (gmail.py),
-    support@ with an App Password in .env, then care@ (with Reply-To support@)."""
-    base = dict(emailer.email_settings(ACCOUNT))
-    base["oauth"] = False
-    out = []
-    if gmail.connected():
-        out.append({**base, "account": "gmail", "username": gmail.address(), "password": "",
-                    "from_email": gmail.address(), "host": "smtp.gmail.com", "port": 587, "oauth": True})
-    user = os.getenv("SMTP_USERNAME_DELIGHT", "").strip()
-    password = os.getenv("SMTP_PASSWORD_DELIGHT", "")
-    if user and password:
-        out.append({**base, "account": "delight", "username": user, "password": password,
-                    "from_email": os.getenv("EMAIL_FROM_DELIGHT", user).strip()})
-    out.append(base)
-    for cfg in out:
-        cfg["own"] = cfg["account"] in ("gmail", "delight")
-        same = cfg["from_email"].lower() == config.email().lower()
-        cfg["reply_to"] = [cfg["from_email"]] if same else [config.email(), cfg["from_email"]]
-        cfg["ready"] = cfg["mode"] != "smtp" or cfg["oauth"] or bool(cfg["username"] and cfg["password"])
-    return out
+def _mode():
+    return os.getenv("DELIGHT_EMAIL_MODE", "smtp").strip().lower()
+
+
+def slot_config(slot):
+    addr = gmail.address(slot)
+    return {"slot": int(slot), "account": f"mailbox{int(slot)}", "from_email": addr, "username": addr,
+            "host": "smtp.gmail.com", "port": 587, "oauth": True, "own": True, "mode": _mode(),
+            "reply_to": [addr], "ready": True}
+
+
+def pick_slots(mode=None, prefer=None):
+    """Mailboxes to send the next email from, by the send-from mode, among those with room left today."""
+    mode = mode or settings()["send_mode"]
+    open_slots = [s for s in gmail.connected_slots() if gmail.left_today(s) > 0]
+    if mode == "every":
+        return open_slots
+    if str(mode).startswith("mailbox"):
+        n = int(str(mode)[7:])
+        return [n] if n in open_slots else []
+    if prefer in open_slots:
+        return [prefer]  # follow-ups go from the mailbox that sent the first email
+    return sorted(open_slots, key=lambda s: -gmail.left_today(s))[:1]
 
 
 def smtp_settings(account=None):
-    configs = _mailbox_configs()
-    if account:
-        for cfg in configs:
-            if cfg["account"] == account:
-                return cfg
-        raise ValueError("That mailbox is not connected.")
-    return configs[0]
+    """Config of one Delight mailbox: account "mailboxN" / N, or the best one for a single email."""
+    if account and str(account) not in ("split", "every"):
+        slot = int(str(account).replace("mailbox", ""))
+        if not gmail.connected(slot):
+            raise ValueError(f"Mailbox {slot} is not connected.")
+        return slot_config(slot)
+    slots = pick_slots("split") or gmail.connected_slots()
+    if not slots:
+        raise ValueError("No Delight Foods mailbox is connected. Leads page > Delight mailboxes > Login with Google.")
+    return slot_config(slots[0])
+
+
+def _reply_address():
+    slots = gmail.connected_slots()
+    return gmail.address(slots[0]) if slots else config.email()
 
 
 def mailbox_options():
-    how = {"gmail": "Gmail login", "delight": "App Password"}
-    return [{"value": c["account"], "address": c["from_email"], "ready": c["ready"],
-             "label": f"{c['from_email']}" + (f" · {how[c['account']]}" if c["account"] in how else
-                                               " · replies go to " + config.email())}
-            for c in _mailbox_configs()]
+    return [{"value": f"mailbox{b['slot']}", "slot": b["slot"], "address": b["address"], "ready": b["connected"] and b["left"] > 0,
+             "connected": b["connected"], "left": b["left"], "limit": b["limit"],
+             "label": f"{b['label']} · {b['address']}" if b["connected"] else f"{b['label']} · not connected"}
+            for b in gmail.boxes()]
 
 
 def render_html(text, slug, business, banner=True, reply_to=None):
@@ -162,9 +201,9 @@ def render_html(text, slug, business, banner=True, reply_to=None):
 <tr><td style="padding:0 28px 28px">{cta}</td></tr></table></td></tr></table></body></html>"""
 
 
-def custom_message(to, subject, text, slug, business, account=None, sender_name=FROM_NAME, in_reply_to=None):
+def custom_message(to, subject, text, slug, business, account=None, sender_name=FROM_NAME, in_reply_to=None, cfg=None):
     """A hand-edited email (Studio > Email with banner), persona banner inline."""
-    cfg = smtp_settings(account)
+    cfg = cfg or smtp_settings(account)
     msg = EmailMessage()
     msg["From"] = formataddr((sender_name or FROM_NAME, cfg["from_email"]))
     msg["Reply-To"] = ", ".join(formataddr((sender_name or FROM_NAME, a)) for a in cfg["reply_to"])
@@ -182,31 +221,20 @@ def custom_message(to, subject, text, slug, business, account=None, sender_name=
 
 
 def imap_boxes():
-    """Every mailbox replies can arrive in: support@ (when connected) and care@ (earlier emails)."""
-    boxes = []
-    cfg = smtp_settings()
-    if cfg["oauth"]:
-        boxes.append({"account": "gmail", "host": "imap.gmail.com", "username": cfg["username"], "password": "",
-                      "enabled": True, "oauth": True})
-    elif cfg["own"] and cfg["mode"] == "smtp":
-        boxes.append({"account": "delight", "host": os.getenv("IMAP_HOST_DELIGHT", "imap.gmail.com").strip(),
-                      "username": cfg["username"], "password": cfg["password"], "enabled": True})
-    care = reply_tracker.imap_settings(ACCOUNT)
-    if care["enabled"]:
-        boxes.append(care)
-    return boxes
+    """Inboxes replies arrive in: every connected Delight mailbox (never the Dhampur ones)."""
+    return [{"slot": s, "host": "imap.gmail.com", "username": gmail.address(s), "oauth": True}
+            for s in gmail.connected_slots()]
 
 
 def mailbox():
-    cfg = smtp_settings()
-    ready = cfg["mode"] != "smtp" or cfg["oauth"] or bool(cfg["username"] and cfg["password"])
-    return {"address": cfg["from_email"], "reply_to": ", ".join(cfg["reply_to"]), "mode": cfg["mode"],
-            "ready": ready, "own": cfg["own"]}
+    slots = gmail.connected_slots()
+    s = settings()
+    return {"address": ", ".join(gmail.address(x) for x in slots), "reply_to": _reply_address(), "mode": _mode(),
+            "ready": bool(slots), "own": True, "boxes": gmail.boxes(), "send_mode": s["send_mode"]}
 
 
 def sent_today():
-    return store.one("SELECT COUNT(*) n FROM activities WHERE channel='email' AND action='sent' "
-                     "AND created_at >= ?", (datetime.now().strftime("%Y-%m-%d"),))["n"]
+    return sum(gmail.sent_today(x) for x in gmail.SLOTS)
 
 
 # ------------------------------------------------------------------ the emails
@@ -222,7 +250,7 @@ def compose(lead, step, banner=None):
     p = personas.get(slug)
     m = outreach.messages(lead)
     b2b = p["type"] == "b2b"
-    reply_to = ",".join(smtp_settings()["reply_to"])
+    reply_to = _reply_address()
     page = f"{config.STORE_URL}/?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
     if b2b and slug != "retail-partners":
         page = f"{config.STORE_URL}/pages/bulk-orders?utm_source=email&utm_medium=outreach&utm_campaign={slug}"
@@ -262,8 +290,8 @@ def compose(lead, step, banner=None):
     return subject, text, html
 
 
-def build_message(lead, step, to=None, banner=None):
-    cfg = smtp_settings()
+def build_message(lead, step, to=None, banner=None, cfg=None):
+    cfg = cfg or smtp_settings()
     subject, text, html = compose(lead, step, banner)
     msg = EmailMessage()
     msg["From"] = formataddr((FROM_NAME, cfg["from_email"]))
@@ -285,13 +313,14 @@ def build_message(lead, step, to=None, banner=None):
 def _deliver(msg, cfg=None):
     cfg = cfg or smtp_settings()
     if cfg["mode"] != "smtp":
-        emailer.OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
-        (emailer.OUTBOX_DIR / f"delight_{int(time.time() * 1000)}.eml").write_bytes(bytes(msg))
+        outbox = config.DATA_DIR / "outbox"
+        outbox.mkdir(parents=True, exist_ok=True)
+        (outbox / f"delight_{int(time.time() * 1000)}.eml").write_bytes(bytes(msg))
         return "mock"
     with smtplib.SMTP(cfg["host"], cfg["port"], timeout=40) as smtp:
         smtp.starttls()
         if cfg["oauth"]:
-            auth = gmail.xoauth2()
+            auth = gmail.xoauth2(cfg["slot"])
             smtp.ehlo()
             smtp.auth("XOAUTH2", lambda challenge=None: auth if challenge is None else "")
         else:
@@ -300,31 +329,18 @@ def _deliver(msg, cfg=None):
     return "smtp"
 
 
-def send_test(to, persona="festive-gifting", step=1):
+def send_test(to, persona="festive-gifting", step=1, account=None):
     lead = {"persona": persona, "business_name": "Test Business", "contact_name": "Test", "email": to}
-    msg = build_message(lead, step, to=to)
+    cfg = smtp_settings(account)
+    msg = build_message(lead, step, to=to, cfg=cfg)
     msg.replace_header("Subject", "[TEST] " + msg["Subject"])
-    return {"to": to, "via": _deliver(msg), "subject": msg["Subject"]}
+    return {"to": to, "via": _deliver(msg, cfg), "subject": msg["Subject"], "from": cfg["from_email"]}
 
 
 # ------------------------------------------------------------------ who is due
 
-def _dhampur_recent():
-    """Addresses and Dhampur lead ids that Dhampur Green emailed in the last week."""
-    since = (datetime.utcnow() - timedelta(days=DHAMPUR_QUIET_DAYS)).isoformat()
-    try:
-        con = sqlite3.connect(f"file:{outreach.DHAMPUR_DB.as_posix()}?mode=ro", uri=True)
-        rows = con.execute("SELECT LOWER(TRIM(recipient)), lead_id FROM outreach_messages "
-                           "WHERE channel='EMAIL' AND created_at >= ?", (since,)).fetchall()
-        con.close()
-    except sqlite3.Error:
-        return set(), set()
-    return {r[0] for r in rows if r[0]}, {f"dg:{r[1]}" for r in rows}
-
-
 def due(limit=50):
     now = store.now()
-    addresses, dg_ids = _dhampur_recent()
     fit.refresh(missing_only=True)
     candidates = store.rows(
         "SELECT * FROM leads WHERE email IS NOT NULL AND email != '' AND COALESCE(unsubscribed,0)=0 "
@@ -350,8 +366,6 @@ def due(limit=50):
         addr = lead["email"].strip().lower()
         if addr in picked or owner.get(addr, lead["id"]) != lead["id"]:
             continue  # this address already has (or is getting) its email via another lead
-        if addr in addresses or (lead.get("external_id") or "") in dg_ids:
-            continue
         picked.add(addr)
         out.append(lead)
         if len(out) >= limit:
@@ -367,24 +381,36 @@ def _claim(lead_id):
         return cur.rowcount == 1
 
 
-def send_step(lead):
+def send_step(lead, mode=None):
+    """Send the lead's next step from the mailbox(es) the send-from mode picks. None = no room / busy."""
     step = (lead.get("email_step") or 0) + 1
-    if not _claim(lead["id"]):
+    slots = pick_slots(mode, prefer=lead.get("email_mailbox"))
+    if not slots or not _claim(lead["id"]):
         return None
-    try:
-        msg = build_message(lead, step)
-        _deliver(msg)
-    except Exception as exc:
+    first, errors = None, []
+    for slot in slots:
+        cfg = slot_config(slot)
+        try:
+            msg = build_message(lead, step, cfg=cfg)
+            _deliver(msg, cfg)
+        except Exception as exc:
+            errors.append(exc)
+            store.log_activity(lead["id"], "email", "failed", f"step {step} from {cfg['from_email']}: {exc}"[:300])
+            continue
+        gmail.record(slot, lead["id"])
+        store.log_activity(lead["id"], "email", "sent", f"step {step} from {cfg['from_email']}: {msg['Subject']}"[:300])
+        first = first or (slot, msg)
+    if not first:
         with store.connect() as con:
             con.execute("UPDATE leads SET email_claim=NULL WHERE id=?", (lead["id"],))
-        store.log_activity(lead["id"], "email", "failed", f"step {step}: {exc}"[:300])
-        raise
+        raise errors[0]
+    slot, msg = first
     nxt = (datetime.now() + timedelta(days=GAPS_DAYS[step])).isoformat(timespec="seconds") if step in GAPS_DAYS else None
     with store.connect() as con:
         con.execute("UPDATE leads SET email_step=?, next_email_at=?, email_claim=NULL, "
-                    "first_subject=COALESCE(first_subject, ?), first_message_id=COALESCE(first_message_id, ?) "
-                    "WHERE id=?", (step, nxt, msg["Subject"], msg["Message-ID"], lead["id"]))
-    store.log_activity(lead["id"], "email", "sent", f"step {step}: {msg['Subject']}"[:300])
+                    "first_subject=COALESCE(first_subject, ?), first_message_id=COALESCE(first_message_id, ?), "
+                    "email_mailbox=COALESCE(email_mailbox, ?) WHERE id=?",
+                    (step, nxt, msg["Subject"], msg["Message-ID"], slot, lead["id"]))
     return step
 
 
@@ -416,7 +442,7 @@ def queue_all(persona=None, status=None, kind=None, q=None, source_scope="fit", 
         with store.connect() as con:
             con.execute(f"UPDATE leads SET email_priority=1 WHERE {clause}", params)
     s = settings()
-    per_day = max(1, s["daily_limit"])
+    per_day = max(1, s["daily_limit"])  # leads per day at the current send-from mode
     return {"leads": len(found), "addresses": len(addresses), "queued": not dry_run,
             "daily_limit": s["daily_limit"], "days": -(-len(addresses) // per_day), "auto": s["auto"]}
 
@@ -437,28 +463,30 @@ def send_now(lead_id):
                       (lead["email"], lead_id))
     if other:
         raise ValueError(f"This address was already emailed through lead #{other['id']} (same company)")
+    if not gmail.connected_slots():
+        raise ValueError("No Delight Foods mailbox is connected (Leads page > Delight mailboxes).")
     step = send_step(lead)
     if step is None:
-        raise ValueError("This lead is being emailed right now - try again in a minute")
+        raise ValueError("No mailbox has room left today, or this lead is being emailed right now")
     return {"step": step, "to": lead["email"]}
 
 
 def run_batch(max_send=5, pause=20, force=False):
     """Send up to `max_send` due emails now, inside the daily limit and sending hours."""
     s = settings()
-    box = mailbox()
-    if not box["ready"]:
-        return {"sent": 0, "reason": "The care@ mailbox has no App Password in .env"}
+    if not gmail.connected_slots():
+        return {"sent": 0, "reason": "No Delight Foods mailbox connected"}
     hour = datetime.now().hour
     if not force and not (s["start_hour"] <= hour < s["end_hour"]):
         return {"sent": 0, "reason": f"Outside sending hours ({s['start_hour']}:00-{s['end_hour']}:00)"}
-    room = s["daily_limit"] - sent_today()
-    if room <= 0:
+    if not pick_slots(s["send_mode"]):
         return {"sent": 0, "reason": "Today's limit is reached"}
     sent, failed = 0, 0
-    for lead in due(min(room, max_send)):
+    for lead in due(max_send):
+        if not pick_slots(s["send_mode"], prefer=lead.get("email_mailbox")):
+            break
         try:
-            if send_step(lead):
+            if send_step(lead, s["send_mode"]):
                 sent += 1
                 time.sleep(pause)
         except Exception as exc:
@@ -483,25 +511,27 @@ def _text_part(raw):
 
 
 def check_replies(days=14):
-    """Read (never change) the support@ and care@ inboxes; update Delight leads that answered."""
+    """Read (never change) the Delight mailboxes' inboxes; update Delight leads that answered."""
     boxes = imap_boxes()
     if not boxes:
         return {"checked": 0, "reason": "mailbox not connected"}
     emailed = {r["email"].lower(): r for r in store.rows(
-        "SELECT id, email, status FROM leads WHERE COALESCE(email_step,0) > 0 AND email IS NOT NULL")}
+        "SELECT id, email, status FROM leads WHERE (COALESCE(email_step,0) > 0 OR COALESCE(manual_step,0) > 0) "
+        "AND email IS NOT NULL")}
     if not emailed:
         return {"checked": 0, "updated": 0}
     since = datetime.now() - timedelta(days=days)
     seen = set(store.get_setting("email_seen_replies", []) or [])
     updated, checked = 0, 0
     for imap in boxes:
-        box = imaplib.IMAP4_SSL(imap["host"], 993, timeout=30)
         try:
-            if imap.get("oauth"):
-                auth = gmail.xoauth2().encode()
-                box.authenticate("XOAUTH2", lambda _: auth)
-            else:
-                box.login(imap["username"], imap["password"])
+            box = imaplib.IMAP4_SSL(imap["host"], 993, timeout=30)
+        except OSError as exc:
+            log.warning("delight replies: %s", exc)
+            continue
+        try:
+            auth = gmail.xoauth2(imap["slot"]).encode()
+            box.authenticate("XOAUTH2", lambda _: auth)
             box.select("INBOX", readonly=True)
             typ, data = box.search(None, f'(SINCE "{since:%d-%b-%Y}")')
             ids = (data[0] or b"").split()[-1500:] if typ == "OK" else []
@@ -520,9 +550,6 @@ def check_replies(days=14):
                     seen.add(mid)
                     if reply_tracker.is_automatic(head):
                         continue
-                    subject_line = reply_tracker._decode(head.get("Subject", "")).lower()
-                    if "dhampur" in subject_line and "delight" not in subject_line:
-                        continue  # a reply to a Dhampur Green email, not to ours
                     num = part[0].split()[0]
                     typ2, body = box.fetch(num, "(BODY.PEEK[]<0.20000>)")
                     text = _text_part(body[0][1]) if typ2 == "OK" and body and isinstance(body[0], tuple) else ""
@@ -532,14 +559,14 @@ def check_replies(days=14):
                     if STOP.search(f"{subject} {first}"):
                         store.update_lead(lead["id"], status="lost")
                         with store.connect() as con:
-                            con.execute("UPDATE leads SET unsubscribed=1, next_email_at=NULL WHERE id=?", (lead["id"],))
+                            con.execute("UPDATE leads SET unsubscribed=1, next_email_at=NULL, manual_next_at=NULL WHERE id=?", (lead["id"],))
                         store.log_activity(lead["id"], "email", "unsubscribed", subject[:200])
                     else:
                         status = "interested" if INTEREST.search(f"{subject} {first}") else "replied"
                         if lead["status"] not in ("interested", "won"):
                             store.update_lead(lead["id"], status=status)
                         with store.connect() as con:
-                            con.execute("UPDATE leads SET next_email_at=NULL WHERE id=?", (lead["id"],))
+                            con.execute("UPDATE leads SET next_email_at=NULL, manual_next_at=NULL WHERE id=?", (lead["id"],))
                         store.log_activity(lead["id"], "email", "reply", f"{status}: {subject}"[:300])
                     updated += 1
         finally:

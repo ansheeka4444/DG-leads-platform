@@ -22,10 +22,8 @@ import io
 import os
 from pathlib import Path
 import re
-import smtplib
 import sqlite3
 from collections import Counter, defaultdict
-from email.message import EmailMessage
 from urllib.parse import quote
 
 from . import catalog, config, personas, store
@@ -308,33 +306,16 @@ def messages(lead):
 
 
 def smtp_ready():
-    return bool(os.getenv("DELIGHT_SMTP_USERNAME") and os.getenv("DELIGHT_SMTP_PASSWORD"))
+    """A Delight Foods mailbox is connected (gmail.py); Dhampur Green mailboxes are never used."""
+    from . import gmail
+    return gmail.connected()
 
 
 def send_email(lead_id):
-    lead = store.one("SELECT * FROM leads WHERE id=?", (lead_id,))
-    if not lead or not lead.get("email"):
-        raise ValueError("This lead has no email")
-    if not smtp_ready():
-        raise ValueError("Delight Foods mailbox not connected (DELIGHT_SMTP_USERNAME / DELIGHT_SMTP_PASSWORD in .env)")
-    sent_today = store.one("SELECT COUNT(*) n FROM activities WHERE channel='email' AND action='sent' "
-                           "AND created_at >= date('now','localtime')")["n"]
-    if sent_today >= int(os.getenv("DELIGHT_EMAIL_DAILY_LIMIT", "80")):
-        raise ValueError("Today's email limit is reached; the rest go tomorrow")
-    m = messages(lead)
-    msg = EmailMessage()
-    sender = os.getenv("DELIGHT_EMAIL_FROM", os.getenv("DELIGHT_SMTP_USERNAME"))
-    msg["From"] = f"Team Delight Foods <{sender}>"
-    msg["To"] = lead["email"]
-    msg["Subject"] = m["subject"]
-    msg.set_content(m["email"])
-    with smtplib.SMTP(os.getenv("DELIGHT_SMTP_HOST", "smtp.gmail.com"), int(os.getenv("DELIGHT_SMTP_PORT", "587")),
-                      timeout=30) as smtp:
-        smtp.starttls()
-        smtp.login(os.getenv("DELIGHT_SMTP_USERNAME"), os.getenv("DELIGHT_SMTP_PASSWORD"))
-        smtp.send_message(msg)
-    store.log_activity(lead_id, "email", "sent", m["subject"])
-    return {"sent_to": lead["email"]}
+    """Send the lead's next persona email (banner inline) from a Delight Foods mailbox."""
+    from . import mailer
+    result = mailer.send_now(lead_id)
+    return {"sent_to": result["to"], "step": result["step"]}
 
 
 def persona_counts():

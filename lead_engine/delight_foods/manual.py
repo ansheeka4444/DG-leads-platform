@@ -129,12 +129,13 @@ def draft(lead_id, step):
     step = int(step)
     if step != _next_step(lead) or not info(lead)["next_step"]:
         raise ValueError("This email was already prepared, or the lead does not need it now.")
+    cfg = mailer.smtp_settings()
     msg = mailer.build_message({**lead, "first_subject": lead.get("manual_subject"),
                                 "first_message_id": lead.get("first_message_id") if step > 1 else None},
-                               step, banner=True)
+                               step, banner=True, cfg=cfg)
     if step > 1 and not msg["Subject"].lower().startswith("re:"):
         msg.replace_header("Subject", "Re: " + msg["Subject"])
-    _, url = gmail.create_draft(msg)
+    _, url = gmail.create_draft(msg, cfg["slot"])
     if step == 1:
         with store.connect() as con:
             con.execute("UPDATE leads SET first_message_id=? WHERE id=? AND COALESCE(email_step,0)=0",
@@ -169,7 +170,7 @@ def template(lead_id, persona=None, step=None, signature=None):
             "subject": subject, "message": text, "persona": slug, "signature": signature or mailer.FROM_NAME,
             "business": lead.get("business_name") or lead.get("contact_name") or "",
             "category": lead.get("category") or "", "from_options": options,
-            "default_from": next((o["value"] for o in options if o["ready"]), options[0]["value"]),
+            "default_from": "split",
             "headline": visuals.HEADLINES.get(slug, ""), "banner": f"/banner/{slug}_email.jpg",
             "gmail_connected": gmail.connected(), "outreach": info(lead)}
 
@@ -200,24 +201,39 @@ def send_custom(lead_id, data, mode="send"):
     business = lead.get("business_name") or "your business"
     in_reply = lead.get("first_message_id") if step > 1 else None
     result = {}
-    if mode == "gmail" and not gmail.connected():
+    choice = str(data.get("from") or "split")
+    sign = str(data.get("signature") or "").strip() or mailer.FROM_NAME
+    slots = gmail.connected_slots()
+    if mode == "gmail" and not slots:
         query = {"authuser": config.email(), "view": "cm", "fs": "1", "to": to, "su": subject, "body": text}
         result["url"] = "https://mail.google.com/mail/?" + urlencode(query, quote_via=quote)
         result["picture_in_email"] = False
     else:
-        account = "gmail" if mode == "gmail" else (data.get("from") or None)
-        msg, cfg = mailer.custom_message(to, subject, text, slug, business, account,
-                                         str(data.get("signature") or "").strip() or mailer.FROM_NAME, in_reply)
-        if mode == "gmail":
-            _, result["url"] = gmail.create_draft(msg)
+        if not slots:
+            raise ValueError("No Delight Foods mailbox is connected. Use Login with Google under Delight mailboxes.")
+        if mode == "gmail":  # a draft in the chosen mailbox (or the first one)
+            pick = [int(choice[7:])] if choice.startswith("mailbox") and int(choice[7:]) in slots else slots[:1]
         else:
-            mailer._deliver(msg, cfg)
-            result["sent_from"] = cfg["from_email"]
+            pick = mailer.pick_slots(choice, prefer=lead.get("email_mailbox"))
+            if not pick:
+                raise ValueError("The chosen mailbox has no emails left today (or is not connected).")
+        sent, msg = [], None
+        for slot in pick:
+            cfg = mailer.slot_config(slot)
+            m, cfg = mailer.custom_message(to, subject, text, slug, business, sender_name=sign, in_reply_to=in_reply, cfg=cfg)
+            if mode == "gmail":
+                _, result["url"] = gmail.create_draft(m, slot)
+            else:
+                mailer._deliver(m, cfg)
+                gmail.record(slot, lead_id)
+            sent.append(cfg["from_email"])
+            msg = msg or m
+        result["sent_from"] = ", ".join(sent)
         result["picture_in_email"] = True
         if step == 1:
             with store.connect() as con:
-                con.execute("UPDATE leads SET first_message_id=? WHERE id=? AND COALESCE(email_step,0)=0",
-                            (msg["Message-ID"], lead_id))
+                con.execute("UPDATE leads SET first_message_id=?, email_mailbox=COALESCE(email_mailbox, ?) "
+                            "WHERE id=? AND COALESCE(email_step,0)=0", (msg["Message-ID"], pick[0], lead_id))
     if step == _next_step(lead):
         mark(lead_id, step)
         if step == 1:
