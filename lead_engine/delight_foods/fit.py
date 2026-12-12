@@ -48,6 +48,11 @@ CATEGORY_FIT = {
     "distillery": (40, "Company: possible corporate gifting"),
     "beverages": (50, "Company: possible corporate gifting"),
     "food_industry": (50, "Food company"),
+    # found by discover.py (Google Maps / OpenStreetMap searches made for Delight personas)
+    "corporate_gifting": (90, "Corporate gifting company: hampers and gift boxes"),
+    "event_planner": (85, "Wedding / event planner: mithai boxes, mukhwas counters, return gifts"),
+    "banquet": (80, "Banquet / event venue: mithai, mukhwas and return gifts"),
+    "gift_shop": (75, "Gift shop: gift boxes and hampers"),
 }
 PERSONA_FALLBACK = {"corporate-gifting": 80, "weddings-events": 80, "retail-partners": 55, "hotels-restaurants": 50}
 
