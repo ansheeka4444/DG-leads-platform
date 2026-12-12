@@ -788,3 +788,412 @@ INFO:     127.0.0.1:56897 - "GET /health HTTP/1.1" 200 OK
 INFO:     127.0.0.1:56897 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
 INFO:     127.0.0.1:50141 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
 INFO:     127.0.0.1:50141 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56565 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52181 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56522 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56522 - "HEAD /app/personas/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52181 - "HEAD /app/portfolio/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52181 - "HEAD /app/social/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/funnel/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?next_step=reply&stage=all&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/website/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/people/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/funnel/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?next_step=reply&stage=all&show=all&sort=priority&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/discovery/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/website/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?tier=HIGH HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/people/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/discovery/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=chai_loyalist&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?tier=HIGH&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=sugar_swapper&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=home_baker&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/discovery/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=chai_loyalist&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=festival_keeper&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=healthy_gifter&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=sugar_swapper&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=home_baker&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=clean_label_purist&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=gourmet_explorer&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=festival_keeper&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=healthy_gifter&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=ayurveda_follower&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=plant_based_eater&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=clean_label_purist&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=gourmet_explorer&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?persona=gen_z_snacker&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?source=google&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=ayurveda_follower&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=plant_based_eater&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?source=justdial&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?source=website&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?persona=gen_z_snacker&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?source=google&show=all&sort=priority&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?removed=1&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?source=justdial&show=all&sort=recent&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?source=website&show=all&sort=recent&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?segment=B2B HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?segment=B2C HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?removed=1&show=all&sort=recent&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?segment=B2B&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?origin=inbound&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?quality=best&sort=reply HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56522 - "GET /leads?tier=HIGH&has_contact=true&sort=fit&limit=6&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56522 - "GET /app/leads/__next._tree.txt?segment=B2C&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?big=1&sort=big HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?origin=inbound&sort=recent&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56522 - "GET /app/leads/__next._tree.txt?quality=best&sort=reply&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "HEAD /app/leads/?ingredient=1&sort=fit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next._tree.txt?big=1&sort=big&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56522 - "HEAD /app/templates/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /app/leads/__next.leads.__PAGE__.txt?tier=HIGH&_rsc=MXtiaGveLgyKxnOf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56522 - "GET /app/leads/__next._tree.txt?ingredient=1&sort=fit&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56522 - "GET /app/templates/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56522 - "GET /app/funnel/__next.funnel.__PAGE__.txt?_rsc=mdw3tpN32Fln2K1c HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/website/__next.website.__PAGE__.txt?_rsc=TFMQCoun1IUd8wEH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56522 - "GET /app/people/__next.people.__PAGE__.txt?_rsc=1Cmp5AOZB7N79Yyx HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55616 - "GET /app/templates/__next.templates.__PAGE__.txt?_rsc=RVeZbm5m_IuW6pP8 HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56522 - "GET /delight/social/calendar?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55616 - "GET /delight/social/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64028 - "GET /app/social/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58214 - "GET /delight/social/calendar?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64028 - "GET /delight/social/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64028 - "GET /app/index.txt?_rsc=isg4frNJJHfGgMTS HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64028 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64028 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /leads?tier=HIGH&has_contact=true&sort=fit&limit=6&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/personas/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/portfolio/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /app/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/healthy_gifter HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/home_baker HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/festival_keeper HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/sugar_swapper HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/chai_loyalist HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=chai_loyalist&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /app/social/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/nri_home_cook HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=sugar_swapper&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/clean_label_purist HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/gourmet_explorer HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/ayurveda_follower HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/plant_based_eater HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/gen_z_snacker HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/gym_regular HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/mindful_parent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/new_mothers_family HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/heritage_senior HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/everyday_household HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /outreach/banner/global_sweetener_shopper HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /app/personas/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "GET /app/portfolio/__next._tree.txt?_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=home_baker&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=festival_keeper&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /app/social/__next.social.__PAGE__.txt?_rsc=ZIma3Lu60QRjJAqW HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=healthy_gifter&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=clean_label_purist&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=gourmet_explorer&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=ayurveda_follower&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=plant_based_eater&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?persona=gen_z_snacker&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/funnel/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?next_step=reply&stage=all&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/website/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/people/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?source=google&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?source=justdial&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?source=website&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?removed=1&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?tier=HIGH HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?segment=B2B HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?segment=B2C HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?origin=inbound&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?quality=best&sort=reply HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?big=1&sort=big HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/leads/?ingredient=1&sort=fit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/templates/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "HEAD /app/discovery/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65304 - "GET /app/personas/__next.personas.__PAGE__.txt?_rsc=tlnwNb6GI1fzRthW HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "GET /app/portfolio/__next.portfolio.__PAGE__.txt?_rsc=2lF96UoinT4vXFF0 HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "GET /app/leads/__next.leads.__PAGE__.txt?persona=chai_loyalist&show=all&_rsc=MXtiaGveLgyKxnOf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "GET /app/__next.__PAGE__.txt?_rsc=8nTjltbQWvg6NcbE HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:65304 - "GET /app/discovery/__next.discovery.__PAGE__.txt?_rsc=PnOkt-I3m8QcHBiJ HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:64028 - "GET /portfolio/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61681 - "GET /leads/facets HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56420 - "GET /leads/facets?tier=HIGH&reachable=true HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54321 - "GET /leads/facets?reachable=true HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49253 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49253 - "HEAD /app/leads/?stage=all&show=all&sort=fit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56420 - "HEAD /app/leads/?stage=APPROACHED&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54321 - "HEAD /app/leads/?stage=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61681 - "HEAD /app/leads/?stage=REVERTED&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56420 - "HEAD /app/leads/?stage=REVERTED&outcome=CONVERTED&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54321 - "HEAD /app/leads/?stage=REVERTED&outcome=INTERESTED&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56420 - "GET /delight/social/calendar?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54321 - "GET /delight/social/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51020 - "HEAD /app/leads/?persona=everyday_household&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51020 - "GET /app/leads/__next._tree.txt?persona=everyday_household&show=all&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:51020 - "HEAD /app/leads/?next_step=call&stage=all&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62029 - "HEAD /app/leads/?next_step=email&stage=all&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63979 - "HEAD /app/leads/?next_step=first_call&stage=all&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62029 - "GET /app/leads/__next._tree.txt?next_step=call&stage=all&show=all&sort=priority&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:51020 - "GET /app/leads/__next._tree.txt?next_step=first_call&stage=all&show=all&sort=priority&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:63979 - "GET /app/leads/__next._tree.txt?next_step=email&stage=all&show=all&sort=priority&_rsc=5CB68i4pnAekjehf HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:51950 - "GET /discovery/plan?batch_size=10 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51249 - "GET /integrations/quickreply/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55776 - "GET /outreach/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53987 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54223 - "GET /leads?reachable=true&stage=TO_APPROACH&sort=persona&limit=25&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55368 - "GET /leads/facets?reachable=true&stage=TO_APPROACH HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65482 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55368 - "POST /campaigns/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55368 - "POST /campaigns/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55860 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60363 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55368 - "POST /campaigns/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55368 - "POST /campaigns/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49338 - "GET /app/leads/index.txt?state=Tamil+Nadu&_rsc=Gz5buoGbNJPT03xj HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49338 - "GET /leads?state=Tamil+Nadu&reachable=true&stage=TO_APPROACH&sort=persona&limit=25&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49338 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57028 - "GET /leads/facets?state=Tamil+Nadu&reachable=true&stage=TO_APPROACH HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57028 - "GET /app/leads/index.txt?state=Delhi&_rsc=HyrN7TqZisIOBn_j HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57028 - "GET /leads?state=Delhi&reachable=true&stage=TO_APPROACH&sort=persona&limit=25&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49338 - "GET /leads/facets?state=Delhi&reachable=true&stage=TO_APPROACH HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57028 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49338 - "POST /campaigns/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "POST /campaigns HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:51035 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56705 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58801 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49872 - "GET /campaigns/auto HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52750 - "GET /campaigns/79 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65183 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65183 - "HEAD /app/portfolio/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63873 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59325 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49872 - "GET /leads?state=Delhi&reachable=true&stage=TO_APPROACH&sort=persona&limit=25&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52750 - "GET /portfolio/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54376 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55117 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55117 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55117 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63375 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55485 - "GET /integrations/quickreply/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60883 - "GET /outreach/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55485 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53085 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60883 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51322 - "GET /leads?state=Delhi&reachable=true&stage=TO_APPROACH&sort=persona&limit=25&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55485 - "GET /portfolio/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54220 - "GET /leads/facets?state=Delhi&reachable=true&stage=TO_APPROACH HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50520 - "GET /leads/facets?reachable=true HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62424 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60542 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61436 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64168 - "GET /health HTTP/1.1" 200 OK
