@@ -50,7 +50,10 @@ LAST_STEP = 3
 DHAMPUR_QUIET_DAYS = 7
 EXTRA_COLUMNS = {"email_step": "INTEGER DEFAULT 0", "next_email_at": "TEXT", "unsubscribed": "INTEGER DEFAULT 0",
                  "email_claim": "TEXT", "first_subject": "TEXT", "first_message_id": "TEXT",
-                 "email_priority": "INTEGER DEFAULT 0"}
+                 "email_priority": "INTEGER DEFAULT 0",
+                 # hand-sent from Gmail (manual.py); such a lead is not started on the automatic sequence
+                 "manual_step": "INTEGER DEFAULT 0", "manual_next_at": "TEXT", "manual_subject": "TEXT",
+                 "manual_at": "TEXT"}
 INTEREST = re.compile(r"\b(sample|catalogue|catalog|price|prices|rate|rates|interested|quote|call me|send)\b", re.I)
 STOP = re.compile(r"\b(stop|unsubscribe|not interested|remove me|don'?t (email|mail)|no thanks)\b", re.I)
 
@@ -239,6 +242,7 @@ def due(limit=50):
         "AND (next_email_at IS NULL OR next_email_at <= ?) "
         "AND (COALESCE(email_step,0) > 0 OR next_email_at IS NULL) "
         "AND (COALESCE(email_step,0) > 0 OR COALESCE(delight_fit,0) >= ?) "
+        "AND (COALESCE(email_step,0) > 0 OR COALESCE(manual_step,0) = 0) "
         "ORDER BY COALESCE(email_step,0) DESC, COALESCE(email_priority,0) DESC, (source='landing_page') DESC, "
         "COALESCE(delight_fit,0) DESC, score DESC, id LIMIT ?",
         (LAST_STEP, now, fit.FIT_MIN, max(400, limit * 40)))
