@@ -165,7 +165,7 @@ def template(lead_id, persona=None, step=None, signature=None):
     if signature and signature != mailer.FROM_NAME:
         text = text.replace(f"Warm regards,\n{mailer.FROM_NAME}", f"Warm regards,\n{signature}")
     options = mailer.mailbox_options()
-    return {"lead_id": lead["id"], "step": step, "step_label": STEP_LABEL.get(step, ""), "to": lead.get("email") or "",
+    return {"lead_id": lead["id"], "lead_persona": lead.get("persona"), "step": step, "step_label": STEP_LABEL.get(step, ""), "to": lead.get("email") or "",
             "subject": subject, "message": text, "persona": slug, "signature": signature or mailer.FROM_NAME,
             "business": lead.get("business_name") or lead.get("contact_name") or "",
             "category": lead.get("category") or "", "from_options": options,

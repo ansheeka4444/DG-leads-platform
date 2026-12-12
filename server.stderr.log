@@ -2,3 +2,4 @@ INFO:     Started server process [33852]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
 INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+catalogue refresh failed: HTTPSConnectionPool(host='www.delightfoods.com', port=443): Max retries exceeded with url: /products.json?limit=250&page=1 (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPSConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it")))

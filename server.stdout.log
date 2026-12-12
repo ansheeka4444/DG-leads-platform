@@ -85,3 +85,98 @@ INFO:     127.0.0.1:57842 - "GET /health HTTP/1.1" 200 OK
 INFO:     127.0.0.1:55273 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
 INFO:     127.0.0.1:55745 - "GET /personas HTTP/1.1" 200 OK
 INFO:     127.0.0.1:51548 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51548 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56350 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56350 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56350 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63985 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62284 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62284 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58513 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58513 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53748 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51563 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56375 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56375 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55397 - "HEAD /app/discovery/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49863 - "HEAD /app/leads/?persona=sugar_swapper&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54854 - "HEAD /app/leads/?persona=home_baker&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63219 - "HEAD /app/leads/?persona=chai_loyalist&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55605 - "HEAD /app/leads/?persona=festival_keeper&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54854 - "HEAD /app/leads/?persona=nri_home_cook&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63219 - "HEAD /app/leads/?persona=healthy_gifter&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49863 - "HEAD /app/leads/?persona=clean_label_purist&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55605 - "HEAD /app/leads/?persona=gourmet_explorer&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63219 - "GET /app/leads/__next._tree.txt?persona=gourmet_explorer&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:49863 - "GET /app/leads/__next._tree.txt?persona=clean_label_purist&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:54854 - "GET /app/leads/__next._tree.txt?persona=nri_home_cook&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55605 - "GET /app/leads/__next._tree.txt?persona=healthy_gifter&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55605 - "HEAD /app/leads/?persona=ayurveda_follower&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63219 - "GET /app/leads/__next._tree.txt?persona=ayurveda_follower&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55605 - "HEAD /app/leads/?persona=plant_based_eater&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54854 - "HEAD /app/leads/?persona=gen_z_snacker&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49863 - "HEAD /app/leads/?persona=gym_regular&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63219 - "GET /app/leads/__next._tree.txt?persona=plant_based_eater&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55605 - "HEAD /app/leads/?persona=mindful_parent&show=all HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49863 - "GET /app/leads/__next._tree.txt?persona=gen_z_snacker&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:63219 - "GET /app/leads/__next._tree.txt?persona=gym_regular&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:54854 - "GET /app/leads/__next.leads.__PAGE__.txt?persona=healthy_gifter&show=all&_rsc=ofbbnj7ZaG2pSrOi HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49863 - "GET /app/leads/__next._tree.txt?persona=mindful_parent&show=all&_rsc=9wnAce2PIn87S1gH HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:49863 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63219 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54854 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53532 - "GET /app/leads/index.txt?state=Maharashtra&lead=93942&act=email&_rsc=HyrN7TqZisIOBn_j HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53532 - "GET /leads/93942 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49248 - "GET /leads/93942/evidence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56863 - "HEAD /app/social/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "HEAD /app/personas/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62677 - "HEAD /app/portfolio/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61928 - "HEAD /app/funnel/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53532 - "GET /integrations/quickreply/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49248 - "GET /app/leads/index.txt?state=Maharashtra&lead=93942&_rsc=HyrN7TqZisIOBn_j HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61928 - "GET /leads/93942/outreach HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "GET /leads/93942/decision-makers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49248 - "POST /outreach/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56863 - "GET /outreach/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "HEAD /app/website/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49248 - "HEAD /app/leads/?next_step=reply&stage=all&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61928 - "HEAD /app/people/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56863 - "HEAD /app/leads/?source=google&show=all&sort=priority HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49248 - "HEAD /app/leads/?removed=1&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56863 - "HEAD /app/leads/?source=justdial&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61928 - "HEAD /app/leads/?source=website&show=all&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "HEAD /app/leads/?tier=HIGH HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61928 - "HEAD /app/leads/?segment=B2C HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "HEAD /app/leads/?segment=B2B HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49248 - "HEAD /app/leads/?quality=best&sort=reply HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56863 - "HEAD /app/leads/?origin=inbound&sort=recent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61259 - "GET /outreach/banner/other?v=1795764842 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56863 - "HEAD /app/leads/?big=1&sort=big HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49248 - "HEAD /app/leads/?ingredient=1&sort=fit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "HEAD /app/templates/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53532 - "GET /leads/93942/draft HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53532 - "POST /outreach/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "POST /outreach/preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61259 - "GET /outreach/banner/bakery?v=1795764842 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53532 - "GET /leads/93942/draft?audience=bakery HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64545 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62677 - "GET /integrations/rocketreach/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64545 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49291 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51896 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63754 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63754 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61352 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61352 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64393 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64393 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64393 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52420 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64534 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64534 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51245 - "GET /personas HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51245 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51245 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61157 - "GET /analytics/funnel?days=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56085 - "GET /discovery/jobs?limit=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56085 - "GET /health HTTP/1.1" 200 OK
