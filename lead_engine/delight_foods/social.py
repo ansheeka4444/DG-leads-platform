@@ -34,17 +34,17 @@ log = logging.getLogger("delight.social")
 BRAND_TAGS = ["#DelightFoods", "#TraditionsOnYourPlate"]
 
 PLATFORMS = {
-    "instagram": {"label": "Instagram", "auto": True, "times": ["19:30"], "days": "daily", "audience": "b2c",
+    "instagram": {"label": "Instagram", "auto": True, "times": ["12:30", "19:30"], "days": "daily", "audience": "b2c",
                   "tags": 12, "note": "Needs an Instagram Business account linked to the Facebook Page."},
-    "facebook": {"label": "Facebook Page", "auto": True, "times": ["13:00"], "days": "daily", "audience": "mixed",
+    "facebook": {"label": "Facebook Page", "auto": True, "times": ["13:00", "20:00"], "days": "daily", "audience": "mixed",
                  "tags": 3, "note": "Posts as the Delight Foods India Page."},
-    "pinterest": {"label": "Pinterest", "auto": True, "times": ["21:00"], "days": "daily", "audience": "b2c",
+    "pinterest": {"label": "Pinterest", "auto": True, "times": ["11:00", "21:00"], "days": "daily", "audience": "b2c",
                   "tags": 0, "note": "Product pins; food is the most searched topic on Pinterest India."},
-    "linkedin": {"label": "LinkedIn Page", "auto": True, "times": ["10:00"], "days": [0, 2, 4], "audience": "b2b",
+    "linkedin": {"label": "LinkedIn Page", "auto": True, "times": ["10:00", "17:30"], "days": "daily", "audience": "b2b",
                  "tags": 4, "note": "Corporate gifting, HoReCa and retail partner posts."},
-    "youtube": {"label": "YouTube Shorts", "auto": False, "times": ["18:00"], "days": [1, 5], "audience": "b2c",
+    "youtube": {"label": "YouTube Shorts", "auto": False, "times": ["12:00", "18:00"], "days": "daily", "audience": "b2c",
                 "tags": 5, "note": "Connect the channel, attach a finished MP4, then publish approved Shorts at their scheduled time."},
-    "whatsapp": {"label": "WhatsApp Status / broadcast", "auto": False, "times": ["09:00"], "days": "daily",
+    "whatsapp": {"label": "WhatsApp Status / broadcast", "auto": False, "times": ["09:00", "18:30"], "days": "daily",
                  "audience": "b2c", "tags": 0, "note": "Copy to the Delight Foods WhatsApp Status or broadcast list."},
 }
 
@@ -260,16 +260,17 @@ def plan(days=14, start=None, platforms=None, seed=None):
     recent = {(r["platform"], r["product"]) for r in store.rows(
         "SELECT platform, product FROM social_posts WHERE scheduled_at >= ?",
         ((start - timedelta(days=21)).isoformat(),))}
-    existing = {(r["platform"], r["scheduled_at"][:10]) for r in store.rows(
+    existing = {(r["platform"], r["scheduled_at"][:16]) for r in store.rows(
         "SELECT platform, scheduled_at FROM social_posts WHERE status != 'skipped' AND scheduled_at >= ?",
         (start.isoformat(),))}
     created = 0
     with store.connect() as con:
         for platform in platforms:
             counter = store.one("SELECT COUNT(*) n FROM social_posts WHERE platform=?", (platform,))["n"]
-            for offset in range(days):
+            for offset, slot_time in [(o, t) for o in range(days) for t in PLATFORMS[platform]["times"]]:
                 day = start + timedelta(days=offset)
-                if day.weekday() not in _days_for(platform) or (platform, day.isoformat()) in existing:
+                when = f"{day.isoformat()}T{slot_time}:00"
+                if day.weekday() not in _days_for(platform) or (platform, when[:16]) in existing:
                     continue
                 slug = _persona_for(platform, day, counter)
                 picks = personas.products_for(slug, 24)
@@ -280,7 +281,6 @@ def plan(days=14, start=None, platforms=None, seed=None):
                 recent.add((platform, product["handle"]))
                 post = write_post(platform, slug, product, day, rng)
                 flagged = claims_in(post["caption"] + " " + post["title"])
-                when = f"{day.isoformat()}T{PLATFORMS[platform]['times'][0]}:00"
                 status = "draft" if flagged or not approve else "approved"
                 con.execute(
                     "INSERT INTO social_posts(platform, persona, product, theme, caption, image_url, link, title, "
