@@ -27,7 +27,7 @@ from urllib.parse import urlencode
 
 import requests
 
-from . import catalog, config, personas, store
+from . import captions, catalog, config, personas, store
 
 log = logging.getLogger("delight.social")
 
@@ -199,12 +199,13 @@ def write_post(platform, slug, product, day, rng=random):
     title = f"{product['title']} | {config.BRAND}"
     fest, _ = upcoming_festival(day)
 
+    region = _region(product)
     if platform == "instagram":
-        cta = ("Bulk and corporate orders: DM us or WhatsApp " + config.phone() if p["type"] == "b2b"
-               else f"Tap the link in bio to order. {_price(product)} · Free delivery above ₹499.")
-        caption = f"{angle}\n\n{points}\n\n{cta}\n\n{hashtags}".replace("\n\n\n", "\n\n")
+        caption = captions.instagram(p, slug, product, occasion, region, _price(product), rng=rng,
+                                     claims_in=claims_in, tags=tags, phone=config.phone())
     elif platform == "facebook":
-        caption = f"{angle}\n\n{points}\n\nOrder here: {link}\n{_price(product)} · Cash on delivery across India.\n\n{hashtags}"
+        caption = captions.facebook(p, slug, product, occasion, region, _price(product), link, rng=rng,
+                                    claims_in=claims_in, tags=tags, phone=config.phone())
     elif platform == "pinterest":
         title = f"{product['title']}: {p['label']} pick"[:100]
         caption = (f"{angle} {points}. {p['sub']} Order online from Delight Foods, delivered across India.")[:480]
@@ -222,7 +223,7 @@ def write_post(platform, slug, product, day, rng=random):
             f"Voice-over (Hinglish): \"{angle}\"\n\n"
             f"DESCRIPTION\n{angle}\nOrder: {link}\n{' '.join(tags)}")
     else:  # whatsapp
-        caption = f"*{p['headline']}*\n{angle}\n{_price(product)} · Free delivery above ₹499\nOrder: {link}"
+        caption = captions.whatsapp(p, slug, product, occasion, region, _price(product), link, rng=rng, claims_in=claims_in)
     return {"caption": caption.strip(), "title": title, "link": link,
             "image_url": catalog.image_url(product["image"], 1080) + "&format=pjpg" if product["image"] else ""}
 
