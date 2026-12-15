@@ -3089,3 +3089,6 @@ INFO:     127.0.0.1:57264 - "GET /portfolio/summary HTTP/1.1" 200 OK
 INFO:     127.0.0.1:55590 - "GET /leads/facets?reachable=true HTTP/1.1" 200 OK
 INFO:     127.0.0.1:64397 - "GET /leads/facets?reachable=true&stage=TO_APPROACH HTTP/1.1" 200 OK
 INFO:     127.0.0.1:54110 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56456 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54942 - "GET /outreach/email/accounts HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56456 - "GET /personas HTTP/1.1" 200 OK
