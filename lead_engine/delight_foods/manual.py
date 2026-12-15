@@ -196,6 +196,8 @@ def send_custom(lead_id, data, mode="send"):
         raise ValueError("To, Subject and Message are all needed.")
     if lead.get("unsubscribed"):
         raise ValueError("This lead asked not to be emailed (STOP).")
+    if to.strip().lower() in mailer.dead_emails():
+        raise ValueError("This email address bounced (Address not found). Find another email for this lead.")
     if step == 1 and int(lead.get("manual_step") or 0) == 0 and _address_taken(lead):
         raise ValueError("This email address was already emailed through another lead.")
     business = lead.get("business_name") or "your business"

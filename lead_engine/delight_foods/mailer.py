@@ -14,7 +14,8 @@ Sequence per lead with an email address:
     step 2  4 days later, a short note in the same thread
     step 3  6 days after that, the last note; then the lead leaves the sequence
 A reply stops the sequence: SAMPLE / CATALOGUE / PRICE -> "interested", STOP -> never email again,
-anything else -> "replied". Auto-replies and bounces are ignored.
+anything else -> "replied". Auto-replies are ignored. A bounce ("Address not found") takes that address off
+the lead for good (remove_email), so it is never emailed again.
 
 Guard rails
   * a daily limit per mailbox (default 40) and sending hours (10:00-19:00), shared by every process
@@ -357,13 +358,15 @@ def due(limit=50):
     for r in store.rows("SELECT LOWER(email) e, MIN(id) id FROM leads WHERE (COALESCE(email_step,0) > 0 OR COALESCE(manual_step,0) > 0) "
                         "AND email IS NOT NULL AND email != '' GROUP BY LOWER(email)"):
         owner[r["e"]] = r["id"]
-    out, picked = [], set()
+    out, picked, dead = [], set(), dead_emails()
     for lead in candidates:
         if lead["email_step"] and not lead["next_email_at"]:
             continue  # sequence finished or stopped
         if not emailer.is_valid_email(lead["email"]):
             continue
         addr = lead["email"].strip().lower()
+        if addr in dead:
+            continue
         if addr in picked or owner.get(addr, lead["id"]) != lead["id"]:
             continue  # this address already has (or is getting) its email via another lead
         picked.add(addr)
@@ -497,6 +500,63 @@ def run_batch(max_send=5, pause=20, force=False):
     return {"sent": sent, "failed": failed}
 
 
+# ------------------------------------------------------------------ dead addresses (bounced)
+
+DEAD_KEY = "delight_dead_emails"
+BOUNCE_SENDERS = ("mailer-daemon@", "postmaster@")
+_ADDR = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def dead_emails():
+    return {a.lower() for a in (store.get_setting(DEAD_KEY, {}) or {})}
+
+
+def remove_email(address, reason="bounced", detail=""):
+    """Take an address that cannot receive mail off every Delight lead (lead, phone and history stay)."""
+    address = (address or "").strip().lower().rstrip(".,>")
+    if not address:
+        return 0
+    dead = store.get_setting(DEAD_KEY, {}) or {}
+    dead[address] = {"reason": reason, "detail": detail[:200], "at": store.now()}
+    store.set_setting(DEAD_KEY, dead)
+    leads = store.rows("SELECT id FROM leads WHERE LOWER(email)=?", (address,))
+    for lead in leads:
+        with store.connect() as con:
+            con.execute("UPDATE leads SET email='', next_email_at=NULL, manual_next_at=NULL, "
+                        "notes=TRIM(COALESCE(notes,'') || ' [email removed: ' || ? || ' ' || ? || ']') WHERE id=?",
+                        (address, reason, lead["id"]))
+        store.log_activity(lead["id"], "email", "email_removed", f"{address}: {reason} {detail}"[:300])
+    return len(leads)
+
+
+def sync_dhampur_bounces():
+    """Read-only: addresses that already bounced in the Dhampur engine are dead for Delight too."""
+    import sqlite3
+    try:
+        con = sqlite3.connect(f"file:{outreach.DHAMPUR_DB}?mode=ro", uri=True)
+        try:
+            found = [r[0].lower() for r in con.execute(
+                "SELECT email FROM removed_emails WHERE reason IN ('bounced','dead_domain','invalid')")]
+        finally:
+            con.close()
+    except Exception as exc:
+        log.warning("dhampur bounce list: %s", exc)
+        return 0
+    have = {r["e"] for r in store.rows("SELECT DISTINCT LOWER(email) e FROM leads WHERE email IS NOT NULL AND email!=''")}
+    removed = 0
+    for address in found:
+        if address in have:
+            removed += remove_email(address, "bounced", "(already bounced for another sender)")
+    return removed
+
+
+def _bounce_targets(head, body_text, known):
+    hits = {a.strip().lower() for a in (head.get("X-Failed-Recipients", "") or "").split(",") if "@" in a}
+    if not hits:
+        hits = {a.lower() for a in _ADDR.findall(body_text or "") if a.lower() in known}
+    return {h for h in hits if h in known}
+
+
 # ------------------------------------------------------------------ replies
 
 def _text_part(raw):
@@ -522,7 +582,8 @@ def check_replies(days=14):
         return {"checked": 0, "updated": 0}
     since = datetime.now() - timedelta(days=days)
     seen = set(store.get_setting("email_seen_replies", []) or [])
-    updated, checked = 0, 0
+    updated, checked, bounced = 0, 0, sync_dhampur_bounces()
+    known = {r["e"] for r in store.rows("SELECT DISTINCT LOWER(email) e FROM leads WHERE email IS NOT NULL AND email!=''")}
     for imap in boxes:
         try:
             box = imaplib.IMAP4_SSL(imap["host"], 993, timeout=30)
@@ -544,6 +605,14 @@ def check_replies(days=14):
                     head = email.message_from_bytes(part[1])
                     sender = parseaddr(head.get("From", ""))[1].lower()
                     mid = head.get("Message-ID", "")
+                    if sender.startswith(BOUNCE_SENDERS) and mid not in seen:
+                        seen.add(mid)
+                        num = part[0].split()[0]
+                        typ2, body = box.fetch(num, "(BODY.PEEK[]<0.30000>)")
+                        raw = body[0][1].decode("utf-8", "replace") if typ2 == "OK" and body and isinstance(body[0], tuple) else ""
+                        for address in _bounce_targets(head, raw, known):
+                            bounced += remove_email(address, "bounced", "Address not found")
+                        continue
                     if sender not in emailed or mid in seen:
                         continue
                     checked += 1
@@ -576,7 +645,7 @@ def check_replies(days=14):
                 pass
     store.set_setting("email_seen_replies", list(seen)[-3000:])
     store.set_setting("email_last_reply_check", store.now())
-    return {"checked": checked, "updated": updated}
+    return {"checked": checked, "updated": updated, "bounced": bounced}
 
 
 # ------------------------------------------------------------------ status / background

@@ -268,8 +268,12 @@ def crawl_emails(limit=40):
                       "ORDER BY (source IN ('google_maps','osm')) DESC, COALESCE(delight_fit,0) DESC, id DESC LIMIT ?",
                       (fit.FIT_MIN, limit))
     found = 0
+    from .mailer import dead_emails
+    dead = dead_emails()
     for r in rows:
         email, phone = _site_emails(r["website"])
+        if email and email.lower() in dead:
+            email = None
         data = {"notes": ((r["notes"] or "") + " [site checked]").strip()}
         if email and not store.one("SELECT 1 x FROM leads WHERE LOWER(email)=?", (email,)):
             data["email"] = email
