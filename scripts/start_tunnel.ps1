@@ -35,7 +35,10 @@ function Test-TunnelDown {
 }
 
 function Start-Tunnel {
-    Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -Confirm:$false
+    # Only this dashboard's tunnel: the Delight Studio has its own (port 8765).
+    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" |
+        Where-Object { $_.CommandLine -match "127\.0\.0\.1:8000" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false }
     Start-Sleep -Seconds 1
     Remove-Item $log -ErrorAction SilentlyContinue
     # cloudflared prints the link on stderr ("--logfile" did not always write it).
