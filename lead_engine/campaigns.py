@@ -402,7 +402,7 @@ def plan(raw_filters, skip_already_sent=True, channel="email", sender=emailer.DE
     # Email quality: typo fixes, junk addresses and dead domains (one DNS check per domain).
     ctx = lead_quality.load_context() if channel == "email" else None
     emails = {l["id"]: lead_quality.best_email(l, ctx)[0] for l in leads} if ctx else {}
-    quality = check_many([a for a in emails.values() if a]) if channel == "email" else {}
+    quality = check_many([a for a in emails.values() if a], check_web=True) if channel == "email" else {}
     reply_score = {}
     for lead in leads:
         address = emails[lead["id"]] if channel == "email" else (lead.get("whatsapp_number") or "")

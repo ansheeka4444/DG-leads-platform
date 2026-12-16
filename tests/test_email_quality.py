@@ -49,3 +49,34 @@ def test_clean_all_fixes_stored_typos(db):
     assert result["typos_fixed"] == 1 and result["dead_domains"] == 1 and result["junk"] == 1
     with storage.get_connection() as con:
         assert con.execute("SELECT email FROM contact_recovery WHERE business_name='Gupta Sweets'").fetchone()[0] == "orders@gmail.com"
+
+
+def test_campaign_holds_back_company_email_when_website_is_gone(db, monkeypatch):
+    storage.upsert_lead(Lead(business_name="Closed Cafe", city="Patna, Bihar, India", category="confectionery",
+                             email="info@gonecafe.in", buyer_fit_score=80, buyer_fit_tier="HIGH"))
+    p = plan({}, channel="email")
+    assert "Closed Cafe" not in {r["business_name"] for r in p["recipients"]}
+    assert p["skipped"]["invalid_email"] == 3
+
+
+def test_website_check_keeps_free_mail_and_proven_addresses(db, monkeypatch):
+    monkeypatch.setattr(email_quality, "_lookup_web", lambda domain: False)  # every website "gone"
+    with storage.get_connection() as con:
+        con.execute("INSERT INTO outreach_messages (lead_id, channel, recipient, status, created_at) "
+                    "VALUES (1, 'EMAIL', 'sales@freshdairy.in', 'SENT', '2026-12-01')")
+        con.commit()
+    result = email_quality.check_many(["sales@freshdairy.in", "ramkumar@gmail.com", "info@newshop.in"], check_web=True)
+    assert result["sales@freshdairy.in"][0] == "sales@freshdairy.in"   # emailed before, never bounced
+    assert result["ramkumar@gmail.com"][0] == "ramkumar@gmail.com"               # Gmail has no company website
+    assert result["info@newshop.in"] == ("", "the company's website is gone, so its email most likely bounces")
+
+
+def test_website_check_never_blocks_when_offline(db, monkeypatch):
+    monkeypatch.setattr(email_quality, "_internet_ok", lambda: False)
+    monkeypatch.setattr(email_quality, "_lookup_web", lambda domain: False)
+    assert email_quality.check_many(["info@newshop.in"], check_web=True)["info@newshop.in"][0] == "info@newshop.in"
+
+
+def test_single_send_check_is_unchanged(db, monkeypatch):
+    monkeypatch.setattr(email_quality, "_lookup_web", lambda domain: False)
+    assert email_quality.check_many(["info@newshop.in"])["info@newshop.in"][0] == "info@newshop.in"

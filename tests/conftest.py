@@ -11,6 +11,9 @@ def _no_real_dns(monkeypatch):
 
     monkeypatch.setattr(email_quality, "_lookup_mx", lambda domain: not domain.startswith("dead"))
     monkeypatch.setattr(email_quality, "_confirm_dead", lambda domains: {d for d in domains if d.startswith("dead")})
+    # Company websites are up unless the domain starts with "gone".
+    monkeypatch.setattr(email_quality, "_internet_ok", lambda: True)
+    monkeypatch.setattr(email_quality, "_lookup_web", lambda domain: not domain.startswith("gone"))
 
 
 @pytest.fixture(autouse=True)
