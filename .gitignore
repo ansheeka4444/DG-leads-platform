@@ -46,3 +46,6 @@ Thumbs.db
 # Superseded frontends (the dashboard is frontend-next/)
 web/
 frontend/dist/
+
+# Server logs stay on this computer
+*.log
