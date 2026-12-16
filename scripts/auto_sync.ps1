@@ -1,5 +1,6 @@
 # Auto-sync this project to GitHub (run by the "DG-leads auto-sync" scheduled task).
-# Commits any code changes and pushes them to origin/main. Secrets and lead data
+# Commits any code changes and pushes them to origin/main, then to care173/main
+# (second private copy, if that remote exists). Secrets and lead data
 # are excluded by .gitignore; as a second guard the push is refused if such a
 # file is ever staged.
 
@@ -20,7 +21,7 @@ try {
     git add -A 2>$null
     $staged = git diff --cached --name-only
     if ($staged) {
-        $blocked = $staged | Where-Object { $_ -match '(^|/)\.env$|\.db$|\.sqlite$|(^|/)backups?/|(^|/)uploads/|(^|/)secrets/|service_account' }
+        $blocked = $staged | Where-Object { $_ -match '(^|/)\.env$|\.db$|\.sqlite$|\.log$|\.csv$|\.xlsx$|(^|/)backups?/|(^|/)uploads/|(^|/)secrets/|service_account' }
         if ($blocked) {
             git reset -q
             Write-Log "REFUSED: sensitive files staged ($($blocked -join ', ')). Nothing pushed."
@@ -37,6 +38,12 @@ try {
         git push -q origin main 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "git push failed" }
         Write-Log "Pushed $ahead commit(s): $(@($staged).Count) changed file(s)"
+    }
+
+    # Mirror to the second private copy (care173). A failure here never stops the main push.
+    if (git remote | Where-Object { $_ -eq "care173" }) {
+        git push -q care173 main 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Log "WARNING: push to care173 failed" }
     }
 } catch {
     Write-Log "ERROR: $($_.Exception.Message)"
