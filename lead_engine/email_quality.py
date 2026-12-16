@@ -187,20 +187,35 @@ def _lookup_web(domain):
     import requests
 
     hosts = [domain, f"www.{domain}"]
-    if not any(_resolves(h, socket) for h in hosts):
-        return False
-    for url in (f"https://{domain}", f"https://www.{domain}", f"http://www.{domain}", f"http://{domain}"):
-        try:
-            r = requests.get(url, timeout=8, allow_redirects=True, stream=True,
-                             headers={"User-Agent": "Mozilla/5.0"})
-            r.close()
-            if r.status_code < 500:
-                return True
-        except requests.exceptions.SSLError:
-            return True  # a server is there, only its certificate is wrong
-        except Exception:
-            continue
-    return False
+    if any(_resolves(h, socket) for h in hosts):
+        for url in (f"https://{domain}", f"https://www.{domain}", f"http://www.{domain}", f"http://{domain}"):
+            try:
+                r = requests.get(url, timeout=8, allow_redirects=True, stream=True,
+                                 headers={"User-Agent": "Mozilla/5.0"})
+                r.close()
+                if r.status_code < 500:
+                    return True
+            except (requests.exceptions.SSLError, requests.exceptions.ReadTimeout):
+                return True  # a server is there: wrong certificate, or slow / blocks robots
+            except Exception:
+                continue
+    # No working website. A paid, hosted mail service (Microsoft 365, Google Workspace, ...)
+    # keeps its MX record only while the company keeps the account: mail is likely alive.
+    return _hosted_mail(domain)
+
+
+HOSTED_MAIL = ("outlook.com", "google.com", "googlemail.com", "zoho.com", "zoho.in", "cloudflare.net",
+               "pphosted.com", "mimecast.com", "secureserver.net")
+
+
+def _hosted_mail(domain):
+    import dns.resolver
+
+    try:
+        exchanges = [str(a.exchange).rstrip(".").lower() for a in dns.resolver.resolve(domain, "MX", lifetime=6)]
+    except Exception:
+        return None  # could not tell: never hold back on a DNS hiccup
+    return any(e == h or e.endswith("." + h) for e in exchanges for h in HOSTED_MAIL)
 
 
 def _resolves(host, socket):
