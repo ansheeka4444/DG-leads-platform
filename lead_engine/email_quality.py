@@ -199,23 +199,9 @@ def _lookup_web(domain):
                 return True  # a server is there: wrong certificate, or slow / blocks robots
             except Exception:
                 continue
-    # No working website. A paid, hosted mail service (Microsoft 365, Google Workspace, ...)
-    # keeps its MX record only while the company keeps the account: mail is likely alive.
-    return _hosted_mail(domain)
-
-
-HOSTED_MAIL = ("outlook.com", "google.com", "googlemail.com", "zoho.com", "zoho.in", "cloudflare.net",
-               "pphosted.com", "mimecast.com", "secureserver.net")
-
-
-def _hosted_mail(domain):
-    import dns.resolver
-
-    try:
-        exchanges = [str(a.exchange).rstrip(".").lower() for a in dns.resolver.resolve(domain, "MX", lifetime=6)]
-    except Exception:
-        return None  # could not tell: never hold back on a DNS hiccup
-    return any(e == h or e.endswith("." + h) for e in exchanges for h in HOSTED_MAIL)
+    # No working website. Tested on 1,950 past sends: 43% of such addresses bounced
+    # (1 in 10 overall). Exempting Microsoft 365 / Google hosted mail lost most of that gain.
+    return False
 
 
 def _resolves(host, socket):
